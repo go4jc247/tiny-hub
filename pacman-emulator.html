@@ -58,18 +58,20 @@ html,body{height:100%;overflow:hidden;background:#000 !important;color:#fff;font
 .start-cap{font-size:7px;color:#ffce1f;letter-spacing:1px}
 .hint{font-size:6px;color:#7f8aa3;letter-spacing:1px;line-height:1.8;text-align:center;margin-top:2px}
 /* right-side round buttons */
-.sndbtn,.coinbtn,.lifebtn{position:fixed;right:16px;z-index:60;width:40px;height:40px;padding:0;cursor:pointer;background:none;border:0;line-height:0;touch-action:none;transition:transform .08s}
+.sndbtn,.coinbtn,.lifebtn,.skipbtn{position:fixed;right:16px;z-index:60;width:40px;height:40px;padding:0;cursor:pointer;background:none;border:0;line-height:0;touch-action:none;transition:transform .08s}
 .sndbtn{bottom:calc(16px + env(safe-area-inset-bottom));color:#ffce1f;filter:drop-shadow(0 0 4px rgba(255,206,31,.5))}
 .coinbtn{bottom:calc(64px + env(safe-area-inset-bottom));filter:drop-shadow(0 0 4px rgba(255,206,31,.55))}
 .lifebtn{bottom:calc(112px + env(safe-area-inset-bottom));filter:drop-shadow(0 0 4px rgba(255,80,110,.6))}
-.sndbtn:active,.coinbtn:active,.lifebtn:active{transform:scale(.9)}
-.sndbtn svg,.coinbtn svg,.lifebtn svg{width:100%;height:100%;display:block}
+.skipbtn{bottom:calc(160px + env(safe-area-inset-bottom));color:#ffce1f;filter:drop-shadow(0 0 4px rgba(255,206,31,.5))}
+.sndbtn:active,.coinbtn:active,.lifebtn:active,.skipbtn:active{transform:scale(.9)}
+.sndbtn svg,.coinbtn svg,.lifebtn svg,.skipbtn svg{width:100%;height:100%;display:block}
 .pop{animation:coinpop .45s ease-out}
 @keyframes coinpop{0%{transform:scale(1)}35%{transform:scale(1.35)}100%{transform:scale(1)}}
 .fx{position:fixed;right:10px;z-index:61;color:#ffd83a;font-size:9px;pointer-events:none;text-shadow:0 0 6px rgba(255,216,58,.85);opacity:0;white-space:nowrap}
 .fx.show{animation:fxup 1s ease-out}
 @keyframes fxup{0%{opacity:0;transform:translateY(0)}20%{opacity:1}100%{opacity:0;transform:translateY(-26px)}}
 #coinFx{bottom:calc(104px + env(safe-area-inset-bottom))}
+#skipFx{bottom:calc(200px + env(safe-area-inset-bottom))}
 #lifeFx{bottom:calc(152px + env(safe-area-inset-bottom));color:#ff7b95;text-shadow:0 0 6px rgba(255,80,110,.85)}
 /* ROM loader over the screen */
 #overlay{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:14px;background:rgba(0,0,4,.93);text-align:center}
@@ -81,7 +83,7 @@ html,body{height:100%;overflow:hidden;background:#000 !important;color:#fff;font
 /* settings */
 #settings{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center}
 #settings.show{display:flex}
-.set-box{background:#0c0c14;border:2px solid #19e7e7;border-radius:12px;padding:16px;width:240px;max-width:88vw;box-shadow:0 0 24px #000;display:flex;flex-direction:column;gap:9px}
+.set-box{max-height:calc(100dvh - 40px);overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:#0c0c14;border:2px solid #19e7e7;border-radius:12px;padding:16px;width:240px;max-width:88vw;box-shadow:0 0 24px #000;display:flex;flex-direction:column;gap:9px}
 .set-title{font-size:11px;color:#19e7e7;text-align:center;letter-spacing:1px;margin-bottom:4px}
 .set-btn{display:block;width:100%;font-family:inherit;font-size:9px;padding:10px;background:#0c0c14;color:#ffce1f;border:1px solid #ffce1f;border-radius:6px;cursor:pointer}
 .set-btn.cyan{color:#19e7e7;border-color:#19e7e7}.set-btn.red{color:#ff7a7a;border-color:#ff7a7a}
@@ -131,6 +133,8 @@ this phone, so you only do it once.</div>
     </div>
   </div>
 </div>
+<button id="skipBtn" class="skipbtn" aria-label="Skip level"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 5 L12 12 L4 19 Z"/><path d="M11 5 L19 12 L11 19 Z"/><rect x="18.7" y="5.2" width="2.6" height="13.6" rx="1.1"/></svg></button>
+<div id="skipFx" class="fx"></div>
 <button id="lifeBtn" class="lifebtn" aria-label="Free life"><svg viewBox="0 0 48 48"><defs><radialGradient id="lifeG" cx="38%" cy="30%" r="78%"><stop offset="0%" stop-color="#ffd0da"/><stop offset="45%" stop-color="#ff4d6d"/><stop offset="100%" stop-color="#9c0f2c"/></radialGradient></defs><path d="M24 42 C10 32 4 25 4 16.5 C4 10 9 5.5 15 5.5 C19 5.5 22 7.6 24 11 C26 7.6 29 5.5 33 5.5 C39 5.5 44 10 44 16.5 C44 25 38 32 24 42 Z" fill="url(#lifeG)" stroke="#7a0a22" stroke-width="2"/><text x="24" y="25" text-anchor="middle" font-family="Press Start 2P,monospace" font-size="9" fill="#fff">+1</text></svg></button>
 <div id="lifeFx" class="fx"></div>
 <button id="coinBtn" class="coinbtn" aria-label="Insert coin"><svg viewBox="0 0 48 48"><defs><radialGradient id="coinG" cx="38%" cy="30%" r="78%"><stop offset="0%" stop-color="#fff7c8"/><stop offset="42%" stop-color="#ffd83a"/><stop offset="100%" stop-color="#bd8708"/></radialGradient></defs><circle cx="24" cy="24" r="22" fill="url(#coinG)" stroke="#9c700a" stroke-width="2"/><circle cx="24" cy="24" r="18.5" fill="none" stroke="#a87a0c" stroke-width="1.3" opacity=".8"/><text x="24" y="28.5" text-anchor="middle" font-family="Press Start 2P,monospace" font-size="11" fill="#7a5602">25</text></svg></button>
@@ -140,6 +144,12 @@ this phone, so you only do it once.</div>
   <div class="set-title">SETTINGS</div>
   <button class="set-btn" id="sSound">SOUND: ON</button>
   <button class="set-btn cyan" id="sCrt">CRT: ON</button>
+  <button class="set-btn" id="sGod">GOD MODE: OFF</button>
+  <button class="set-btn" id="sSpeed">GAME SPEED: 1X</button>
+  <button class="set-btn" id="sLives">STARTING LIVES: 3</button>
+  <button class="set-btn" id="sBonus">BONUS LIFE: 10000</button>
+  <button class="set-btn" id="sDiff">DIFFICULTY: NORMAL</button>
+  <div class="set-note">LIVES / BONUS / DIFFICULTY APPLY TO THE NEXT GAME</div>
   <button class="set-btn cyan" id="sGap">TOP GAP: AUTO</button>
   <div class="crt-lbl" style="margin:0"><span>TOP GAP</span><span id="gapVal"></span></div>
   <input id="gapSlider" type="range" min="0" max="140" step="1" style="width:100%;accent-color:#19e7e7">
@@ -148,7 +158,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sReset">RESET GAME</button>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 12</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 13</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -529,7 +539,11 @@ function PacMachine(set){
       if(soundEnable&&set.wave)for(let k=0;k<3;k++){if(!v[k]||!f[k])continue;acc[k]=(acc[k]+f[k]*step)%1048576;s+=wave[w[k]+((acc[k]/32768)|0)]*v[k];}
       out[i]=s/360;}
   }
-  return {frame,fb,W,H:Hh,inp,audio,ram,reset(){z.reset();irqEnable=0;soundEnable=0;}};
+  // ROM patching (applied at run time, after the power-on ROM check, like MAME cheats)
+  const saved=new Map();
+  function patch(addr,bytes){for(let i=0;i<bytes.length;i++){const a=addr+i;if(!saved.has(a))saved.set(a,rom[a]);rom[a]=bytes[i];}}
+  function unpatch(){for(const [a,v] of saved)rom[a]=v;saved.clear();}
+  return {frame,fb,W,H:Hh,inp,audio,ram,rom,patch,unpatch,reset(){unpatch();z.reset();irqEnable=0;soundEnable=0;}};
 }
 
 
@@ -584,6 +598,7 @@ function tryStart(){
       '\n\nTip: for a MAME split set, load pacman.zip AND puckman.zip together.';
     show(h);setCta('ADD MORE FILES',()=>{initAudio();$('file').click();});return;
   }
+  godApplied=false;godChecked=null;
   try{mach=PacMachine(set);}catch(e){show('<span class="bad">ERROR: '+esc(e.message)+'</span>');return;}
   $('overlay').classList.add('hidden');
   saveRoms(pool.filter(f=>f.data&&f.data.length<=65536));
@@ -659,7 +674,7 @@ $('sGap').onclick=()=>{try{localStorage.setItem('pacemu-topgap','auto');}catch(e
 $('gapSlider').oninput=e=>{try{localStorage.setItem('pacemu-topgap',String(e.target.value));}catch(err){}fixTopGap();crtPat=null;};
 $('sSound').onclick=()=>{muted=!muted;$('sSound').textContent='SOUND: '+(muted?'OFF':'ON');initAudio();};
 $('sLoad').onclick=()=>{toggleSettings(false);initAudio();$('file').click();};
-$('sReset').onclick=()=>{if(mach)mach.reset();toggleSettings(false);};
+$('sReset').onclick=()=>{if(mach)mach.reset();godApplied=false;toggleSettings(false);};
 $('sForget').onclick=async()=>{await clearSaved();pool=[];mach=null;ctx.clearRect(0,0,224,288);toggleSettings(false);
   show('Saved ROMs removed.\nLoad a ROM zip to play.');setCta('LOAD ROM ZIP',()=>{initAudio();$('file').click();});};
 const SW_FILE='pacman-emulator-sw.js';
@@ -707,7 +722,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=12;
+const APP_VERSION=13;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -769,11 +784,51 @@ $('infoCopy').onclick=async()=>{const t=$('infoText').textContent;let ok=false;
   try{await navigator.clipboard.writeText(t);ok=true;}catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();try{ok=document.execCommand('copy');}catch(e2){}ta.remove();}
   $('infoCopy').textContent=ok?'COPIED':'SELECT & COPY';setTimeout(()=>$('infoCopy').textContent='COPY',1500);};
 
+
+// ---------- operator options (DIP switches), god mode, speed, skip level ----------
+const OPT_KEY='pacemu-opts';
+let opts={god:false,speed:1,lives:3,bonus:10000,hard:false};
+try{Object.assign(opts,JSON.parse(localStorage.getItem(OPT_KEY)||'{}'));}catch(e){}
+function saveOpts(){try{localStorage.setItem(OPT_KEY,JSON.stringify(opts));}catch(e){}}
+// DSW1: bits0-1 coinage (01 = 1 coin 1 credit), 2-3 lives (1/2/3/5), 4-5 bonus (10k/15k/20k/none), 6 difficulty (1=normal), 7 ghost names (1=normal)
+function dipValue(){const L={1:0,2:1,3:2,5:3}[opts.lives],B={10000:0,15000:1,20000:2,0:3}[opts.bonus];
+  return 0x01|(L<<2)|(B<<4)|(opts.hard?0:0x40)|0x80;}
+// Invincibility: MAME cheat "Invincibility" for pacman / pacmanf / puckmod / pacmod (4-part ROM patch)
+const GOD_PATCH=[[0x1774,[0xC3,0xE0,0x3C]],[0x3CE0,[0xA7,0x20,0x04]],[0x3CE3,[0xAF,0xC3,0x64,0x17]],[0x3CE7,[0xAF,0xC3,0x77,0x17]]];
+let godApplied=false,godChecked=null;
+function godSafe(){ // the patch needs the spare area 3CE0-3CEA to be unused (all one filler byte)
+  if(godChecked!==null)return godChecked;const r=mach.rom,v=r[0x3CE0];let ok=true;for(let a=0x3CE0;a<=0x3CEA;a++)if(r[a]!==v)ok=false;godChecked=ok;return ok;}
+function updateGod(){
+  if(!mach)return;
+  const booted=mach.ram[0xE00]>=1;   // apply only after the power-on ROM check has passed
+  if(opts.god&&!godApplied&&booted){if(!godSafe()){opts.god=false;saveOpts();refreshOpts();fx('skipFx','GOD MODE N/A');return;}GOD_PATCH.forEach(([a,b])=>mach.patch(a,b));godApplied=true;}
+  else if(!opts.god&&godApplied){mach.unpatch();godApplied=false;}
+}
+function refreshOpts(){
+  $('sGod').textContent='GOD MODE: '+(opts.god?'ON':'OFF');$('sGod').style.color=opts.god?'#7bff9b':'';$('sGod').style.borderColor=opts.god?'#7bff9b':'';
+  $('sSpeed').textContent='GAME SPEED: '+opts.speed+'X';
+  $('sLives').textContent='STARTING LIVES: '+opts.lives;
+  $('sBonus').textContent='BONUS LIFE: '+(opts.bonus||'NONE');
+  $('sDiff').textContent='DIFFICULTY: '+(opts.hard?'HARD':'NORMAL');
+  if(mach)mach.inp.dsw=dipValue();
+}
+const cycle=(arr,v)=>arr[(arr.indexOf(v)+1)%arr.length];
+$('sGod').onclick=()=>{opts.god=!opts.god;saveOpts();refreshOpts();updateGod();};
+$('sSpeed').onclick=()=>{opts.speed=cycle([1,1.5,2],opts.speed);saveOpts();refreshOpts();};
+$('sLives').onclick=()=>{opts.lives=cycle([1,2,3,5],opts.lives);saveOpts();refreshOpts();};
+$('sBonus').onclick=()=>{opts.bonus=cycle([10000,15000,20000,0],opts.bonus);saveOpts();refreshOpts();};
+$('sDiff').onclick=()=>{opts.hard=!opts.hard;saveOpts();refreshOpts();};
+refreshOpts();
+// Skip level = the board's "rack test" switch (IN0 bit 4), pulsed briefly during play
+let rackFrames=0;
+tap('skipBtn',()=>{if(!mach)return;pop($('skipBtn'));if(mach.ram[0xE00]!==3){fx('skipFx','START A GAME');return;}rackFrames=3;fx('skipFx','NEXT LEVEL');});
+
 // ---------- main loop ----------
 function updateInputs(){
   let in0=0xFF,in1=0xFF;
   if(dir==='up')in0&=~1;else if(dir==='left')in0&=~2;else if(dir==='right')in0&=~4;else if(dir==='down')in0&=~8;
   if(coinFrames>0){in0&=~0x20;coinFrames--;}
+  if(rackFrames>0){in0&=~0x10;rackFrames--;}
   if(s1Held||s1Frames>0){in1&=~0x20;if(s1Frames>0)s1Frames--;}
   if(s2Held||s2Frames>0){in1&=~0x40;if(s2Frames>0)s2Frames--;}
   mach.inp.in0=in0;mach.inp.in1=in1;
@@ -781,7 +836,7 @@ function updateInputs(){
 const FRAME=1000/60.606;let last=performance.now(),acc=0;
 function loop(t){
   acc+=t-last;last=t;if(acc>200)acc=FRAME;
-  if(mach&&!uiPaused){let n=0;while(acc>=FRAME&&n<4){updateInputs();mach.frame();acc-=FRAME;n++;}
+  if(mach&&!uiPaused){let n=0;const F=FRAME/opts.speed;updateGod();mach.inp.dsw=dipValue();while(acc>=F&&n<8){updateInputs();mach.frame();acc-=F;n++;}
     const fb=mach.fb;for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x++)out32[ro+x]=fb[(223-x)*288+y];}
     ctx.putImageData(img,0,0);}
   else acc=0;
