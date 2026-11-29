@@ -114,6 +114,10 @@ html,body{height:100%;overflow:hidden;background:#000 !important;color:#fff;font
 .lvl-chip{padding:7px 9px;border:1px solid #2a6bbf;background:#091327;color:#9fd0ff;border-radius:7px;font-family:inherit;font-size:9px;cursor:pointer}
 .lvl-actions{display:flex;gap:10px;margin-top:16px}
 .lvl-actions button{flex:1;padding:11px 0;border-radius:9px;font-family:inherit;font-size:10px;cursor:pointer;border:2px solid}
+.ai-banner{position:absolute;left:0;right:0;top:0;padding:4px 6px;font-size:7px;line-height:1.6;color:#7bff9b;background:rgba(0,0,0,.7);letter-spacing:.5px;pointer-events:none;display:none;white-space:pre-wrap}
+.ai-banner.show{display:block}
+.ai-row{display:flex;gap:8px}.ai-row .set-btn{flex:1}
+.ai-stat{font-size:7px;color:#9fd0ff;line-height:1.8;text-align:left;white-space:pre-wrap;background:#05070e;border:1px solid #16386b;border-radius:6px;padding:7px;max-height:30vh;overflow:auto}
 .set-note{font-size:6px;color:#888;line-height:1.8;text-align:center}
 </style>
 </head>
@@ -121,7 +125,7 @@ html,body{height:100%;overflow:hidden;background:#000 !important;color:#fff;font
 <div id="topcap"></div>
 <div class="cabinet">
   <div class="screen"><div class="screenwrap">
-    <canvas id="game" width="224" height="288"></canvas><canvas id="crt"></canvas>
+    <canvas id="game" width="224" height="288"></canvas><canvas id="crt"></canvas><div class="ai-banner" id="aiBanner"></div>
     <div id="overlay">
       <div class="ov-title">PAC-MAN<br>ARCADE EMULATOR</div>
       <div id="msg">Load your MAME <b>pacman.zip</b>
@@ -156,6 +160,7 @@ this phone, so you only do it once.</div>
   <div class="set-title">SETTINGS</div>
   <button class="set-btn" id="sSound">SOUND: ON</button>
   <button class="set-btn cyan" id="sCrt">CRT: ON</button>
+  <button class="set-btn cyan" id="sAI">AI MODE</button>
   <button class="set-btn" id="sGod">GOD MODE: OFF</button>
   <button class="set-btn" id="sSpeed">GAME SPEED: 1X</button>
   <button class="set-btn" id="sLives">STARTING LIVES: 3</button>
@@ -170,7 +175,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sReset">RESET GAME</button>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 15</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 16</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -191,8 +196,20 @@ this phone, so you only do it once.</div>
   <div class="lvl-quick" id="lvlQuick"></div>
   <div class="lvl-actions"><button id="lvlCancel" style="background:#1a0608;border-color:#ff3038;color:#ff6b6b">CANCEL</button><button id="lvlGo" style="background:#19e7e7;border-color:#19e7e7;color:#022">GO</button></div>
 </div></div>
+<div id="aiPanel" class="info-panel" style="background:rgba(0,0,0,.88)"><div class="set-box" style="margin:auto;width:280px">
+  <div class="set-title">AI MODE</div>
+  <button class="set-btn" id="aiOn">AI PLAY: OFF</button>
+  <button class="set-btn cyan" id="aiHunt">AFTER SOLVING: PLAY IT</button>
+  <button class="set-btn cyan" id="aiWatch">SHOW SEARCH: ON</button>
+  <div class="ai-stat" id="aiStat"></div>
+  <div class="ai-row"><button class="set-btn cyan" id="aiExport">EXPORT</button><button class="set-btn cyan" id="aiImport">IMPORT</button></div>
+  <button class="set-btn red" id="aiClear">CLEAR SAVED SOLUTIONS</button>
+  <div class="set-note">THE AI SOLVES EACH LEVEL BY SEARCHING MANY "WHAT-IF" UNIVERSES AT ONCE, THEN PLAYS THE WINNING LINE. SOLVED LEVELS ARE SAVED AND REPLAYED INSTANTLY NEXT TIME.</div>
+  <button class="set-btn set-close" id="aiClose">CLOSE</button>
+</div></div>
+<input type="file" id="aiFile" accept=".json,application/json" hidden>
 <input type="file" id="file" multiple hidden>
-<script>
+<script id="libsrc">
 // Compact Z80 CPU core
 function Z80(bus){
   const CF=1,NF=2,PF=4,XF=8,HF=16,YF=32,ZF=64,SF=128;
@@ -395,7 +412,9 @@ function Z80(bus){
     return cyc;
   }
   function reset(){PC=0;IFF1=IFF2=0;IM=0;halted=false;I=0;R=0;SP=0xFFFF;A=F=0xFF;irqLine=false;}
-  return {step,reset,
+  function getState(){return [A,F,B,C,D,E,H,L,A2,F2,B2,C2,D2,E2,H2,L2,IX,IY,SP,PC,I,R,IFF1,IFF2,IM,halted?1:0,eiDelay?1:0,irqLine?1:0,irqVector];}
+  function setState(s){[A,F,B,C,D,E,H,L,A2,F2,B2,C2,D2,E2,H2,L2,IX,IY,SP,PC,I,R,IFF1,IFF2,IM]=s;halted=!!s[25];eiDelay=!!s[26];irqLine=!!s[27];irqVector=s[28];}
+  return {step,reset,getState,setState,
     setIrq(on,vec){irqLine=on;if(vec!==undefined)irqVector=vec;},
     setVector(v){irqVector=v;},
     get pc(){return PC;},set pc(v){PC=v;},
@@ -493,14 +512,14 @@ function PacMachine(set){
   const rom=new Uint8Array(0x4000);rom.set(set.rom.subarray(0,0x4000));
   const ram=new Uint8Array(0x1000);const spr2=new Uint8Array(16);const snd=new Uint8Array(32);
   let irqEnable=0,soundEnable=0,vector=0;
-  const inp={in0:0xFF,in1:0xFF,dsw:0xC9};
+  const inp={in0:0xFF,in1:0xFF,dsw:0xC9};const dbg={};
   let z;
   const bus={
     read(a){a&=0x7FFF;if(a<0x4000)return rom[a];a&=0x5FFF;
       if(a<0x5000){if(a>=0x4800&&a<0x4C00)return 0xBF;return ram[a-0x4000];}
       switch(a&0xC0){case 0:return inp.in0;case 0x40:return inp.in1;case 0x80:return inp.dsw;default:return 0xFF;}},
     write(a,v){a&=0x7FFF;if(a<0x4000)return;a&=0x5FFF;
-      if(a<0x5000){if(a>=0x4800&&a<0x4C00)return;ram[a-0x4000]=v;return;}
+      if(a<0x5000){if(a>=0x4800&&a<0x4C00)return;if(dbg.onWrite)dbg.onWrite(a,v,z.pc);ram[a-0x4000]=v;return;}
       const o=a&0xFF;
       if(o<0x40){const b=o&7;if(b===0){irqEnable=v&1;if(!irqEnable)z.setIrq(false);}else if(b===1)soundEnable=v&1;}
       else if(o<0x60)snd[o-0x40]=v&15;
@@ -542,7 +561,11 @@ function PacMachine(set){
       if(offs>4)drawSprite(a>>2,col&0x1f,a&1,a&2,sx-256,sy);}
   }
   const CPF=Math.round(3072000/60.606);
-  function frame(){let c=0;while(c<CPF)c+=z.step();render();if(irqEnable)z.setIrq(true);}
+  function frame(noRender){let c=0;while(c<CPF)c+=z.step();if(!noRender)render();if(irqEnable)z.setIrq(true);}
+  // Whole-machine "universe" copy: CPU registers + RAM + sprite coords + sound regs + latches + inputs.
+  // (ROM patches are not part of it; the input ports are restored too so a universe resumes exactly.)
+  function save(){return {z:z.getState(),ram:ram.slice(),spr2:spr2.slice(),snd:snd.slice(),ie:irqEnable,se:soundEnable,v:vector,in0:inp.in0,in1:inp.in1,dsw:inp.dsw};}
+  function load(s){z.setState(s.z);ram.set(s.ram);spr2.set(s.spr2);snd.set(s.snd);irqEnable=s.ie;soundEnable=s.se;vector=s.v;inp.in0=s.in0;inp.in1=s.in1;inp.dsw=s.dsw;}
   // sound: 3-voice WSG
   const wave=new Int8Array(256);
   if(set.wave)for(let i=0;i<256;i++)wave[i]=(set.wave[i]&15)-8;
@@ -561,10 +584,366 @@ function PacMachine(set){
   const saved=new Map();
   function patch(addr,bytes){for(let i=0;i<bytes.length;i++){const a=addr+i;if(!saved.has(a))saved.set(a,rom[a]);rom[a]=bytes[i];}}
   function unpatch(){for(const [a,v] of saved)rom[a]=v;saved.clear();}
-  return {frame,fb,W,H:Hh,inp,audio,ram,rom,patch,unpatch,reset(){unpatch();z.reset();irqEnable=0;soundEnable=0;}};
+  return {dbg,cpu:z,frame,save,load,render,fb,W,H:Hh,inp,audio,ram,rom,patch,unpatch,spr2,reset(){unpatch();z.reset();irqEnable=0;soundEnable=0;}};
 }
 
 
+// =====================================================================================
+// PAC-MAN AI for the arcade emulator.
+// A port of the owner's search design (from their web Pac-Man) onto the REAL game:
+//  - decisions only at forks (corridors are forced), plus a "turn around" branch after every eat
+//  - depth-first search over whole-machine snapshots ("universes"); a failed line rewinds to the
+//    nearest fork that still has options
+//  - NEW: at every fork each direction is first run ahead in its own universe to the next fork
+//    ("what-if" probes); directions that die or break a rule there are dropped before the search
+//    ever commits to them
+//  - task rules: pill only when all 4 ghosts are out & normal, all 4 ghosts eaten per pill,
+//    every fruit eaten, never finish a level with a task undone
+//  - pill fences (a completed 4-ghost pill is never undone), breadcrumb death-escape,
+//    wall lure before a pill (with death back-off), chase checks, wander / pop clocks,
+//    iterative deepening frame cap, stall cascade, fastest-line banking, exact replay check
+// Everything is read from the arcade RAM; nothing about the maze is hard-coded.
+// =====================================================================================
+(function(root){
+const DIRS=[{n:'R',da:0,db:-1,bit:4},{n:'D',da:1,db:0,bit:8},{n:'L',da:0,db:1,bit:2},{n:'U',da:-1,db:0,bit:1}]; // game's own dir codes
+const REV=d=>(d+2)&3;
+const NONE=255;
+const GOD_PATCH=[[0x1774,[0xC3,0xE0,0x3C]],[0x3CE0,[0xA7,0x20,0x04]],[0x3CE3,[0xAF,0xC3,0x64,0x17]],[0x3CE7,[0xAF,0xC3,0x77,0x17]]];
+
+function PacAI(m,opt){
+  opt=opt||{};
+  const r=m.ram;
+  const rand=opt.random||Math.random;
+  // ---------------- reading the game ----------------
+  const vt=(a,b)=>r[0x40+(b-0x20)*32+(a-0x20)];
+  const inMaze=(a,b)=>a>=0x22&&a<=0x3E&&b>=0x1E&&b<=0x3D;
+  const TUN=0x2F;
+  const walk=(a,b)=>inMaze(a,b)?vt(a,b)<0xC0:(a===TUN&&b>=0x1A&&b<=0x41);
+  const wrapB=b=>b<0x1A?0x41:b>0x41?0x1A:b;
+  const pac=()=>[r[0xD39],r[0xD3A]];
+  const pacDir=()=>r[0xD30]&3;
+  const gTile=i=>[r[0xD31+2*i],r[0xD32+2*i]];
+  const gDir=i=>r[0xD2C+i]&3;
+  const gOut=i=>r[0xDA0+i]===1;
+  const gBlue=i=>r[0xDA7+i]!==0;
+  const gEyes=i=>r[0xDAC+i]!==0;
+  const playing=()=>r[0xE00]===3&&r[0xE04]===3;
+  const dots=()=>r[0xE0E];
+  const level=()=>r[0xE13];
+  const fright=()=>r[0xDA6]!==0;
+  const frightLeft=()=>((r[0xDCC]<<8)|r[0xDCB])>>1;          // frames of blue left
+  const frightTime=()=>((r[0xDBE]<<8)|r[0xDBD])>>1;          // this level's blue time (frames)
+  const fruitOn=()=>r[0xDD2]!==0;
+  const eatenThisPill=()=>r[0xDD0];
+  const score=()=>{const c=x=>(x>>4)*10+(x&15);return c(r[0xE82])*10000+c(r[0xE81])*100+c(r[0xE80]);};
+  const FRUIT=[[0x32,0x2E],[0x32,0x2F]];
+  function exits(a,b){const o=[];for(let d=0;d<4;d++){const D=DIRS[d];if(walk(a+D.da,wrapB(b+D.db)))o.push(d);}return o;}
+  // BFS distance map from (a,b) over the maze (tunnel wraps). index a*72+(b-0x1A)
+  const IDX=(a,b)=>a*72+(b-0x1A);
+  function distMap(a,b){
+    const D=new Int16Array(64*72).fill(-1);if(!walk(a,b))return D;
+    const q=[a,b];D[IDX(a,b)]=0;
+    for(let h=0;h<q.length;h+=2){const x=q[h],y=q[h+1],cd=D[IDX(x,y)];
+      for(let d=0;d<4;d++){const nx=x+DIRS[d].da,ny=wrapB(y+DIRS[d].db);if(!walk(nx,ny))continue;const k=IDX(nx,ny);if(D[k]>=0)continue;D[k]=cd+1;q.push(nx,ny);}}
+    return D;}
+  const dget=(D,a,b)=>{const v=(a>=0&&a<64&&b>=0x1A&&b<=0x41)?D[IDX(a,b)]:-1;return v<0?99:v;};
+  // first step from (a,b) toward the nearest tile matching pred (optionally avoiding tiles)
+  function bfsDir(a,b,pred,avoid){
+    const seen=new Uint8Array(64*72);seen[IDX(a,b)]=1;const q=[];
+    for(const d of exits(a,b)){const na=a+DIRS[d].da,nb=wrapB(b+DIRS[d].db);if(avoid&&avoid(na,nb))continue;seen[IDX(na,nb)]=1;q.push([na,nb,d]);}
+    for(let h=0;h<q.length;h++){const [x,y,d0]=q[h];if(pred(x,y))return d0;
+      for(const d of exits(x,y)){const nx=x+DIRS[d].da,ny=wrapB(y+DIRS[d].db);const k=IDX(nx,ny);if(seen[k])continue;if(avoid&&avoid(nx,ny))continue;seen[k]=1;q.push([nx,ny,d0]);}}
+    return NONE;}
+  let pillTiles=[];               // the 4 energizer tiles, in the owner's proven order TR, TL, BL, BR
+  function findPills(){
+    const p=[];for(let a=0x22;a<=0x3E;a++)for(let b=0x1E;b<=0x3D;b++)if(vt(a,b)===0x14)p.push([a,b]);
+    if(p.length===4){const top=p.filter(t=>t[0]<0x30),bot=p.filter(t=>t[0]>=0x30);
+      const R=s=>s.slice().sort((x,y)=>x[1]-y[1]);                       // smaller b = further right
+      if(top.length===2&&bot.length===2){const T=R(top),B=R(bot);p.length=0;p.push(T[0],T[1],B[1],B[0]);}}
+    if(p.length)pillTiles=p;}
+  const pillLive=t=>vt(t[0],t[1])===0x14;
+  const pillsLeft=()=>pillTiles.filter(pillLive).length;
+  const isDot=(a,b)=>inMaze(a,b)&&vt(a,b)===0x10;
+  const isPill=(a,b)=>inMaze(a,b)&&vt(a,b)===0x14;
+  const allReady=()=>{for(let i=0;i<4;i++){if(!gOut(i)||gBlue(i)||gEyes(i))return false;}return true;};
+  const blueLevel=()=>frightTime()>0;
+
+  // ---------------- search parameters (the owner's values) ----------------
+  const P=Object.assign({
+    WANDER_BASE:600, STALL_LIMIT:2500, TRAIL_MAX:14, CHASE_STALL:6,
+    LURE_MAXP:300, LURE_RELEASE:2, LURE_DRAW:10, LURE_NEAR:4,
+    IDDFS_START:2400, IDDFS_STEP:1200, IDDFS_MAX:216000, IDDFS_CUTS:2000,
+    PROBE:true, PROBE_FRAMES:150, FENCE_MAX:40, FRUIT_SAFE:540,
+  },opt.params||{});
+  const scarcity=()=>{const f=frightTime();if(f<=0)return 1;return Math.max(1,Math.sqrt(360/Math.max(1,f)));}; // level-1 blue = 360 frames
+  const wanderLimit=()=>{const f=frightTime();if(f<=0)return P.WANDER_BASE;return Math.min(1500,Math.round(P.WANDER_BASE*Math.sqrt(360/Math.max(1,f))));};
+
+  // ---------------- per-universe bookkeeping (travels inside every snapshot) ----------------
+  function freshVars(){return {frame:0,joy:NONE,lastTile:'',pills:pillsLeft(),ready:allReady(),prevFright:fright(),maxEaten:0,
+    prevEaten:eatenThisPill(),prevFruit:fruitOn(),prevScore:score(),prevDots:dots(),fruitsSpawned:0,fruitsEaten:0,pillsEaten:0,
+    lastProgress:0,popClock:0,chaseBest:99,chaseStall:0,chaseEaten:0,eatPending:false,
+    lure:null,fruitAge:0};}
+  let V=freshVars();
+  const cloneV=v=>Object.assign({},v,{lure:v.lure?Object.assign({},v.lure):null});
+  let tape=new Uint8Array(1<<16);
+  const snap=()=>({s:m.save(),v:cloneV(V)});
+  function restoreSnap(S){m.load(S.s);V=cloneV(S.v);}
+
+  // ---------------- search state ----------------
+  let rootSnap=null,rootLevel=-1,rootScore=0;
+  let stack=[],trail=[],escape=null,fences=[],pillEatNode=null;
+  let attempts=0,stallBacktracks=0,bestProgress=-1,deepenCap=0,overcapCuts=0,frameCap=Infinity;
+  let bank=null,improveDeadline=0,status='idle',solved=null,active=false;
+  let lureSkip=new Set();
+  const stats={probes:0,probeFrames:0,frames:0,backtracks:0,reasons:{}};
+
+  function makeNode(untried){return {S:snap(),untried,chosen:NONE,dir:pacDir()};}
+  const tileKey=(a,b)=>a+','+b;
+
+  // ---------------- choosing a direction (the owner's priority order) ----------------
+  function hunters(D){const h=[];for(let i=0;i<4;i++){if(!gOut(i)||gBlue(i)||gEyes(i))continue;const [ga,gb]=gTile(i);const d=dget(D,ga,gb);
+      let fav=true;const gd=gDir(i);const na=ga+DIRS[gd].da,nb=wrapB(gb+DIRS[gd].db);const d2=dget(D,na,nb);if(d2<99&&d2<d)fav=false;
+      h.push({d,fav});}
+    return h.sort((x,y)=>x.d-y.d);}
+  function pillReach(){return Math.max(2,Math.round(8*frightTime()/360));}
+  function chaseReach(){if(!fright())return 0;return Math.floor(frightLeft()/6);}
+  function popNow(D){
+    if(!allReady())return false;const h=hunters(D);if(h.length<4)return false;
+    const R=Math.max(pillReach(),Math.floor(frightTime()/6));
+    if(h[2].d<=4&&h[3].d<=R+4&&h[3].fav)return true;                       // tail formation
+    if(h[3].d<=R){const fv=h.filter(x=>x.fav).length;if(!(frightTime()<=120&&fv<3))return true;}
+    if(h[0].d<=1)return true;                                                 // about to be caught: pop now
+    return false;}
+  function lureStageWorthy(D){if(frightTime()<=90||!allReady())return false;const h=hunters(D);return h.length>=4&&h[2].d<=8;}
+  function targetPill(){for(const t of pillTiles)if(pillLive(t))return t;return null;}
+  function preferDir(a,b){
+    const blues=[0,1,2,3].filter(i=>gBlue(i)&&!gEyes(i)).map(gTile);
+    if(blues.length){const d=bfsDir(a,b,(x,y)=>blues.some(t=>t[0]===x&&t[1]===y));if(d!==NONE)return d;}
+    if(fruitOn()){const d=bfsDir(a,b,(x,y)=>FRUIT.some(t=>t[0]===x&&t[1]===y));if(d!==NONE)return d;}
+    if(blueLevel()){
+      if(pillsLeft()){const D=distMap(a,b);
+        if(popNow(D)||lureStageWorthy(D)){const t=targetPill();if(t){const d=bfsDir(a,b,(x,y)=>x===t[0]&&y===t[1]);if(d!==NONE)return d;}}
+        const d=bfsDir(a,b,isDot,isPill);if(d!==NONE)return d;                 // bait: white dots only, keep off the pills
+      }
+      const d=bfsDir(a,b,(x,y)=>isDot(x,y)||isPill(x,y));if(d!==NONE)return d;
+    }
+    return bfsDir(a,b,(x,y)=>isDot(x,y)||isPill(x,y));
+  }
+
+  // ---------------- rule checks after each frame (shared by the search and the what-if probes) ----------------
+  // returns a failure reason, 'SOLVED', or null. Updates V.
+  function check(main){
+    const f=V.frame;
+    if(r[0xDA5]!==0&&!opt.god)return 'died';
+    const fr=fright();
+    const pl=pillsLeft();
+    let ate=false;
+    if(pl<V.pills){V.pillsEaten+=V.pills-pl;V.pills=pl;V.maxEaten=0;ate=true;V.lastProgress=f;
+      if(blueLevel()&&!V.ready)return 'pill before all 4 ghosts were out & normal';}
+    if(fr)V.maxEaten=Math.max(V.maxEaten,eatenThisPill());
+    const eaten=eatenThisPill();
+    if(eaten>V.prevEaten){ate=true;V.lastProgress=f;
+      if(main&&eaten>=4&&pillEatNode&&stack.indexOf(pillEatNode)>=0){fences.push({node:pillEatNode,restarts:0});pillEatNode=null;}}
+    V.prevEaten=eaten;
+    if(V.prevFright&&!fr&&blueLevel()&&V.maxEaten<4)return 'ate only '+V.maxEaten+'/4 ghosts';
+    V.prevFright=fr;
+    const fo=fruitOn(),sc=score();
+    if(fo&&!V.prevFruit){V.fruitsSpawned++;V.fruitAge=0;}
+    // the arcade fruit stays 546-600 frames depending on a free-running timer's phase, so a line
+    // only counts if it eats the fruit before the SHORTEST lifetime (works from any level start)
+    if(fo&&++V.fruitAge>P.FRUIT_SAFE)return 'fruit eaten too late to be safe on every timer phase';
+    if(!fo&&V.prevFruit){if(sc>V.prevScore){V.fruitsEaten++;ate=true;V.lastProgress=f;}else return 'missed the fruit';}
+    V.prevFruit=fo;V.prevScore=sc;
+    const dt=dots();if(dt>V.prevDots){V.lastProgress=f;if(main)escape=null;}V.prevDots=dt;
+    if(dt>=244||level()!==rootLevel){
+      if(fr&&blueLevel()&&V.maxEaten<4)return 'finished with blue ghosts left';
+      if(fo)return 'finished with the fruit out';
+      return 'SOLVED';}
+    V.ready=allReady();
+    if(ate)V.eatPending=true;
+    return null;
+  }
+
+  // ---------------- per-frame driver ----------------
+  // decide the joystick for this frame (called before the frame runs)
+  function decide(main){
+    if(!playing())return;
+    const [a,b]=pac();const key=tileKey(a,b);
+    // ---- wall lure: Pac stands still facing a wall (pure game physics) while the pack closes ----
+    if(main&&V.lure){const D=distMap(a,b);const h=hunters(D);
+      const formed=h.length>=4&&h[2].d<=4,danger=h.length<4||h[0].d<=P.LURE_RELEASE;
+      if((formed&&h[0].d<=3)||danger||++V.lure.pulses>V.lure.cap){V.joy=V.lure.exit;V.lure=null;V.lastTile=key;}
+      return;}
+    if(key===V.lastTile)return;
+    V.lastTile=key;
+    if(main){trail.push({S:snap(),dir:pacDir()});if(trail.length>P.TRAIL_MAX)trail.shift();}
+    if(main&&V.eatPending){V.eatPending=false;                                  // an eat just resolved: offer "turn around here"
+      const node=makeNode([REV(pacDir())]);node.eat=true;if(V.pillsEaten&&!pillEatNode&&fright())pillEatNode=node;
+      stack.push(node);trail.length=0;}
+    if(!inMaze(a,b)){return;}                                                    // in the tunnel: keep going
+    const cur=pacDir();
+    let opts=exits(a,b).filter(d=>d!==REV(cur));
+    if(!opts.length)opts=exits(a,b);
+    if(main&&lureWant(a,b,cur)){const cap=lureCapFor(key);
+      if(cap>0){let ex=NONE,bd=99;for(const d of opts){const na=a+DIRS[d].da,nb=b+DIRS[d].db;const pd=pillDist(na,nb);if(pd<bd){bd=pd;ex=d;}}
+        if(ex!==NONE){V.lure={exit:ex,pulses:0,cap,key};lureSnap={S:snap(),key,cap,frame:V.frame};V.joy=cur;status='luring at the wall ('+cap+' frames)';return;}}
+      lureSkip.add(key);}
+    if(opts.length===1){V.joy=opts[0];return;}
+    if(!main){V.joy=opts[(rand()*opts.length)|0];return;}                        // (probes stop at forks; never reached)
+    const node=makeNode(orderOpts(a,b,opts));
+    stack.push(node);trail.length=0;
+    if(!node.untried.length){backtrack('every direction at this fork fails ahead');return;}
+    const d=node.untried.pop();node.chosen=d;V.joy=d;
+  }
+  // ---- lure helpers ----
+  let lureSnap=null;
+  function pillDist(a,b){let best=99;const D=distMap(a,b);for(const t of pillTiles)if(pillLive(t))best=Math.min(best,dget(D,t[0],t[1]));return best;}
+  function lureWant(a,b,cur){
+    if(frightTime()<=90||!allReady()||fright()||fruitOn())return false;
+    if(walk(a+DIRS[cur].da,wrapB(b+DIRS[cur].db)))return false;                 // must be facing a wall here
+    if(lureSkip.has(tileKey(a,b)))return false;
+    if(pillDist(a,b)>P.LURE_NEAR)return false;
+    const h=hunters(distMap(a,b));return h.length>=4&&h[0].d<=P.LURE_DRAW;}
+  function lureCapFor(key){return (lureSnap&&lureSnap.key===key)?lureSnap.capNext:P.LURE_MAXP;}
+  function lureBackoff(){
+    const L=lureSnap;if(!L||V.frame-L.frame>600)return false;
+    L.capNext=Math.max(0,(L.capNext==null?L.cap:L.capNext)-30);
+    restoreSnap(L.S);V.lastTile='';V.lure=null;status='lure back-off: '+L.capNext+' frame cap';return true;}
+
+  // ---- what-if universes: run one direction ahead to the next fork ----
+  function orderOpts(a,b,opts){
+    const pref=preferDir(a,b);
+    let ord=opts.slice();for(let i=ord.length-1;i>0;i--){const j=(rand()*(i+1))|0;[ord[i],ord[j]]=[ord[j],ord[i]];}
+    if(P.PROBE){
+      const here=snap();const keep=[];const val={};
+      for(const d of ord){const res=probe(d);restoreSnap(here);if(res.fail){stats.reasons['probe: '+res.fail]=(stats.reasons['probe: '+res.fail]||0)+1;continue;}keep.push(d);val[d]=res.gain;}
+      ord=keep.sort((x,y)=>val[x]-val[y]);                                          // best gain LAST (pop() takes it first)
+    }
+    const i=ord.indexOf(pref);if(i>=0){ord.splice(i,1);ord.push(pref);}            // the goal-directed guess goes first
+    return ord;}
+  function probe(d){
+    stats.probes++;V.joy=d;const [a0,b0]=pac();let lastKey=tileKey(a0,b0);const sc0=score(),d0=dots();
+    for(let i=0;i<P.PROBE_FRAMES;i++){
+      if(playing()){const [a,b]=pac();const k=tileKey(a,b);
+        if(k!==lastKey){lastKey=k;if(inMaze(a,b)){const cur=pacDir();let o=exits(a,b).filter(x=>x!==REV(cur));if(!o.length)o=exits(a,b);
+            if(o.length>1)break;if(o.length===1)V.joy=o[0];}}}
+      m.inp.in0=V.joy===NONE?0xFF:(0xFF&~DIRS[V.joy].bit);m.frame(true);V.frame++;stats.probeFrames++;
+      const res=check(false);
+      if(res==='SOLVED')return {gain:1e6};
+      if(res)return {fail:res};}
+    return {gain:(score()-sc0)+(dots()-d0)};}
+
+  // ---------------- backtracking (the owner's cascade) ----------------
+  function trimFences(){if(fences.length>V.pillsEaten)fences.length=V.pillsEaten;}
+  function backtrack(reason){
+    attempts++;stats.backtracks++;stats.reasons[reason]=(stats.reasons[reason]||0)+1;
+    if(++stallBacktracks>P.STALL_LIMIT){stallBacktracks=0;stallCascade('stuck');return;}
+    if(reason==='died'&&lureBackoff())return;
+    if(reason==='died'&&deathEscape())return;
+    escape=null;
+    const floor=fences.length?fences[fences.length-1].node:null;const floorIdx=floor?stack.indexOf(floor):-1;
+    while(stack.length&&stack[stack.length-1].untried.length===0){
+      if(floorIdx>=0&&stack.length-1<=floorIdx){stallCascade('exhausted');return;}
+      stack.pop();}
+    if(!stack.length){stallCascade('exhausted');return;}
+    const node=stack[stack.length-1];
+    restoreSnap(node.S);trimFences();lureSnap=null;
+    const d=node.untried.pop();node.chosen=d;V.joy=d;V.lastTile=tileKey(...pac());V.lure=null;
+    trail.length=0;status='retry: '+reason;}
+  function deathEscape(){
+    if(!escape){if(!trail.length)return false;escape={trail:trail.slice(),idx:0,depth:stack.length};}
+    if(stack.length>escape.depth)stack.length=escape.depth;
+    while(escape.idx<escape.trail.length){const c=escape.trail[escape.trail.length-1-escape.idx];escape.idx++;
+      restoreSnap(c.S);V.joy=REV(c.dir);V.lastTile=tileKey(...pac());V.lure=null;lureSnap=null;trimFences();trail.length=0;
+      status='escaping (turn-around #'+escape.idx+')';return true;}
+    return false;}
+  function stallCascade(reason){
+    if(deepenCap>0&&deepenCap<P.IDDFS_MAX){deepenCap=Math.min(P.IDDFS_MAX,deepenCap+Math.round(P.IDDFS_STEP*scarcity()));frameCap=deepenCap;overcapCuts=0;}
+    trimFences();
+    if(fences.length){const f=fences[fences.length-1];
+      // release valve (not in the original): a held pill that keeps failing from its anchor is let go,
+      // so the search may re-approach that pill instead of looping forever
+      if(++f.restarts>P.FENCE_MAX){fences.pop();stats.reasons['released a held pill']=(stats.reasons['released a held pill']||0)+1;stallCascade(reason);return;}
+      const n=f.node;const idx=stack.indexOf(n);
+      if(idx>=0)stack.length=idx+1;else stack=[n];
+      restoreSnap(n.S);n.untried=[REV(n.dir)];V.lastTile='';V.lure=null;trail.length=0;escape=null;lureSnap=null;   // keep going is re-run; turning around is the retry branch
+      status=reason+' — retrying from pill '+V.pillsEaten+' (held)';return;}
+    status=reason+' — fresh restart';restart();}
+  function restart(){restoreSnap(rootSnap);stack=[];trail=[];escape=null;fences=[];pillEatNode=null;lureSnap=null;lureSkip=new Set();V.lastTile='';}
+
+  // ---------------- one search frame ----------------
+  function stepSearch(){
+    if(!active)return;
+    decide(true);
+    if(!active)return;
+    tape[V.frame]=V.joy;if(opt.trace)opt.trace(V.frame,'pre');
+    m.inp.in0=V.joy===NONE?0xFF:(0xFF&~DIRS[V.joy].bit);
+    m.frame(true);V.frame++;stats.frames++;
+    if(V.frame>=tape.length){const t=new Uint8Array(tape.length*2);t.set(tape);tape=t;}
+    const res=check(true);
+    if(res==='SOLVED'){onSolved();return;}
+    if(res){backtrack(res);return;}
+    // ---- watchdogs (search only) ----
+    const f=V.frame,fr=fright();
+    if(fr&&playing()){const [a,b]=pac();const D=distMap(a,b);let minD=99;
+      for(let i=0;i<4;i++)if(gBlue(i)&&!gEyes(i)){const [ga,gb]=gTile(i);minD=Math.min(minD,dget(D,ga,gb));}
+      const k=a*256+b;
+      if(minD<99&&k!==V.chaseTile){V.chaseTile=k;
+        if(eatenThisPill()!==V.chaseEaten){V.chaseEaten=eatenThisPill();V.chaseBest=99;V.chaseStall=0;}
+        if(minD>chaseReach()+1){backtrack('nearest blue ghost too far for the blue time');return;}
+        if(minD<V.chaseBest){V.chaseBest=minD;V.chaseStall=0;}else if(++V.chaseStall>P.CHASE_STALL){backtrack('not closing on a blue ghost');return;}}}
+    else{V.chaseBest=99;V.chaseStall=0;}
+    if(blueLevel()&&pillsLeft()&&allReady()&&!fr&&!fruitOn()){if(++V.popClock>wanderLimit()*(frightTime()<=120?2:1)){V.popClock=0;backtrack('circled too long before the pill');return;}}
+    else V.popClock=0;
+    if(!fr&&f-V.lastProgress>wanderLimit()){backtrack('wandered too long without eating');return;}
+    if(f>=frameCap){
+      if(bank&&attempts>=improveDeadline){finalize();return;}
+      if(deepenCap>0&&++overcapCuts>=P.IDDFS_CUTS&&deepenCap<P.IDDFS_MAX){deepenCap=Math.min(P.IDDFS_MAX,deepenCap+Math.round(P.IDDFS_STEP*scarcity()));frameCap=deepenCap;overcapCuts=0;}
+      backtrack(bank?'slower than the banked line':'over the depth budget ('+Math.round(frameCap/60)+'s)');return;}
+    const prog=V.pillsEaten*1000+dots();if(prog>bestProgress){bestProgress=prog;stallBacktracks=0;if(fences.length)fences[fences.length-1].restarts=0;}
+  }
+  function onSolved(){
+    const t={tape:tape.slice(0,V.frame),frames:V.frame,score:score()-rootScore,tries:attempts};
+    if(!bank||t.frames<bank.frames){bank=t;}
+    if(hunting&&attempts<improveDeadline){frameCap=bank.frames;backtrack('hunting a faster line');return;}
+    finalize();}
+  let hunting=false;
+  function finalize(){active=false;solved=bank;status='SOLVED level '+(rootLevel+1)+' in '+bank.tries+' tries — '+(bank.frames/60).toFixed(1)+'s';}
+
+  // ---------------- public API ----------------
+  function start(){                     // begin at the current moment (normally the start of a level)
+    findPills();
+    rootSnap=null;V=freshVars();V.lastProgress=0;rootSnap=snap();rootLevel=level();rootScore=score();
+    stack=[];trail=[];escape=null;fences=[];pillEatNode=null;lureSnap=null;lureSkip=new Set();
+    attempts=0;stallBacktracks=0;bestProgress=-1;bank=null;solved=null;hunting=false;
+    deepenCap=Math.round(P.IDDFS_START*scarcity());frameCap=deepenCap;overcapCuts=0;
+    active=true;status='searching';}
+  function findFaster(extra){            // keep the banked line as the floor and hunt for a quicker one
+    if(!bank)return;hunting=true;improveDeadline=attempts+(extra||Math.min(4000,Math.max(1200,Math.round(attempts*0.5))));
+    restoreSnap(rootSnap);stack=[];V.lastTile='';frameCap=bank.frames;deepenCap=0;active=true;status='hunting a faster line';}
+  // replay a tape from the root; returns {ok, frames, score}
+  function verify(t,god){
+    const save=m.save(),saveV=cloneV(V);restoreSnap(rootSnap);let res=null;
+    for(let i=0;i<t.tape.length+600;i++){const j=i<t.tape.length?t.tape[i]:NONE;m.inp.in0=j===NONE?0xFF:(0xFF&~DIRS[j].bit);m.frame(true);V.frame++;
+      const c=check(false);if(c){res={ok:c==='SOLVED'&&V.frame===t.frames,reason:c,frames:V.frame,score:score()-rootScore};break;}}
+    m.load(save);V=saveV;return res||{ok:false,reason:'did not finish'};}
+  return {__tape:()=>tape.slice(0,V.frame),start,stepSearch,findFaster,verify,restart,
+    get active(){return active;},get status(){return status;},get solved(){return solved;},get bank(){return bank;},
+    get rootSnap(){return rootSnap;},get attempts(){return attempts;},stats,P,
+    gotoRoot(){restoreSnap(rootSnap);},
+    info(){return {frame:V.frame,pills:V.pillsEaten,fruits:V.fruitsEaten+'/'+V.fruitsSpawned,depth:stack.length,fences:fences.length,cap:frameCap};},
+    env:{pac,dots,level,score,fright,frightTime,pillsLeft,allReady,exits,walk,vt},
+  };
+}
+// tape <-> compact string: one letter per run (R D L U, '.' = no input) followed by its base-36 length
+function tapeEncode(t){let s='',i=0;while(i<t.length){const c=t[i]===255?'.':'RDLU'[t[i]];let n=1;while(i+n<t.length&&t[i+n]===t[i])n++;s+=c+(n>1?n.toString(36):'');i+=n;}return s;}
+function tapeDecode(s){const out=[];let i=0;while(i<s.length){const c=s[i++];const v=c==='.'?255:'RDLU'.indexOf(c);let j=i;while(j<s.length&&/[0-9a-z]/.test(s[j]))j++;const n=j>i?parseInt(s.slice(i,j),36):1;i=j;for(let k=0;k<n;k++)out.push(v);}return Uint8Array.from(out);}
+const api={PacAI,DIRS,GOD_PATCH,tapeEncode,tapeDecode};
+if(typeof module!=='undefined')module.exports=api;else root.PacAIlib=api;
+})(typeof window!=='undefined'?window:this);
+
+</script>
+<script>
 (function(){
 const $=id=>document.getElementById(id);
 // iPhone status bar gap. Inside launchers/iframes iOS reports a safe area of 0 even though the
@@ -586,7 +965,7 @@ function fixTopGap(){
 fixTopGap();addEventListener('resize',fixTopGap);addEventListener('orientationchange',()=>setTimeout(fixTopGap,300));
 
 const cv=$('game'),ctx=cv.getContext('2d'),img=ctx.createImageData(224,288),out32=new Uint32Array(img.data.buffer);
-let pool=[],mach=null,uiPaused=false,muted=false,actx=null;
+let romSet=null,pool=[],mach=null,uiPaused=false,muted=false,actx=null;
 let dir=null,coinFrames=0,s1Frames=0,s2Frames=0,s1Held=false,s2Held=false;
 
 // ---------- overlay / messages ----------
@@ -617,6 +996,7 @@ function tryStart(){
     show(h);setCta('ADD MORE FILES',()=>{initAudio();$('file').click();});return;
   }
   godApplied=false;godChecked=null;
+  romSet=set;AIstop('new ROMs');
   try{mach=PacMachine(set);}catch(e){show('<span class="bad">ERROR: '+esc(e.message)+'</span>');return;}
   $('overlay').classList.add('hidden');
   saveRoms(pool.filter(f=>f.data&&f.data.length<=65536));
@@ -636,7 +1016,7 @@ function initAudio(){
   if(actx){if(actx.state!=='running')actx.resume();return;}
   try{const AC=window.AudioContext||window.webkitAudioContext;actx=new AC();
     const node=actx.createScriptProcessor(1024,0,1);
-    node.onaudioprocess=e=>{const o=e.outputBuffer.getChannelData(0);if(mach&&!uiPaused&&!muted)mach.audio(o,actx.sampleRate);else o.fill(0);};
+    node.onaudioprocess=e=>{const o=e.outputBuffer.getChannelData(0);if(mach&&!uiPaused&&!muted&&AI.phase!=='search')mach.audio(o,actx.sampleRate);else o.fill(0);};
     node.connect(actx.destination);}catch(e){}
 }
 
@@ -648,7 +1028,7 @@ function setDir(d){
   joyEl.style.setProperty('--tx',v[0]*THROW+'px');joyEl.style.setProperty('--ty',v[1]*THROW+'px');
   for(const k in arrows)arrows[k].classList.toggle('lit',k===d);
 }
-function isUI(t){return t&&t.closest&&(t.closest('button')||t.closest('#lvlModal')||t.closest('#infoPanel')||t.closest('#settings')||t.closest('#crtPanel')||t.closest('#overlay:not(.hidden)'));}
+function isUI(t){return t&&t.closest&&(t.closest('button')||t.closest('#aiPanel')||t.closest('#lvlModal')||t.closest('#infoPanel')||t.closest('#settings')||t.closest('#crtPanel')||t.closest('#overlay:not(.hidden)'));}
 let sw=null;const DEAD=10;
 document.addEventListener('pointerdown',e=>{if(isUI(e.target))return;initAudio();sw={x:e.clientX,y:e.clientY,id:e.pointerId};});
 document.addEventListener('pointermove',e=>{if(!sw||e.pointerId!==sw.id)return;const dx=e.clientX-sw.x,dy=e.clientY-sw.y;
@@ -740,7 +1120,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=15;
+const APP_VERSION=16;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -831,7 +1211,7 @@ function refreshOpts(){
   if(mach)mach.inp.dsw=dipValue();
 }
 const cycle=(arr,v)=>arr[(arr.indexOf(v)+1)%arr.length];
-$('sGod').onclick=()=>{opts.god=!opts.god;saveOpts();refreshOpts();updateGod();};
+$('sGod').onclick=()=>{if(AI.on&&!opts.god){fx('skipFx','AI IS ON');return;}opts.god=!opts.god;saveOpts();refreshOpts();updateGod();};
 $('sSpeed').onclick=()=>{opts.speed=cycle([1,1.5,2],opts.speed);saveOpts();refreshOpts();};
 $('sLives').onclick=()=>{opts.lives=cycle([1,2,3,5],opts.lives);saveOpts();refreshOpts();};
 $('sBonus').onclick=()=>{opts.bonus=cycle([10000,15000,20000,0],opts.bonus);saveOpts();refreshOpts();};
@@ -882,6 +1262,138 @@ $('lvlGo').onclick=()=>{closeLevelPicker();goToLevel(lvlPick);};
   const up=e=>{if(timer){clearTimeout(timer);timer=null;if(!long&&e.type==='pointerup')nextLevel();}};
   el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);el.addEventListener('contextmenu',e=>e.preventDefault());})();
 
+
+// ===================================== AI MODE =====================================
+// Main thread: finds each level start, plays a saved line if there is one, otherwise freezes the
+// game there and hands the exact machine state to several Web Workers. Each worker is a full copy of
+// the arcade running the owner's search with its own random seed (parallel "what-if" universes);
+// the first to solve the level wins, the line is saved, and the game plays it from the same moment.
+const AI={on:false,phase:'off',workers:[],root:null,rootLevel:-1,partial:false,key:'',tape:null,ti:0,startT:0,
+  prog:{},best:null,hunt:0,watch:true,lastLevelStart:-1,lives:0,note:'',solvedMsg:''};
+const AI_LIB_KEY='pacemu-ai-lib';
+let aiLib={};try{aiLib=JSON.parse(localStorage.getItem(AI_LIB_KEY)||'{}');}catch(e){aiLib={};}
+function aiLibSave(){try{localStorage.setItem(AI_LIB_KEY,JSON.stringify(aiLib));}catch(e){}}
+const PL=window.PacAIlib;
+const aiPlaying=()=>mach&&mach.ram[0xE00]===3&&mach.ram[0xE04]===3;
+const aiLevel=()=>mach.ram[0xE13];
+function aiKey(lv){return (opts.hard?'H':'N')+(lv>=20?'21+':String(lv+1));}
+function aiWorkerCount(){const c=navigator.hardwareConcurrency||4;return Math.max(2,Math.min(6,c-1));}
+let aiWorkerURL=null;
+function aiWorkerSrc(){
+  if(aiWorkerURL)return aiWorkerURL;
+  const body=`
+let m=null,ai=null,run=false,lead=false,lastP=0,lastF=0,hunt=0,huntEnd=0,sentBest=Infinity;
+onmessage=e=>{const d=e.data;
+  if(d.cmd==='start'){m=PacMachine(d.set);m.load(d.snap);let s=(d.seed>>>0)||1;const rnd=()=>{s=(s*1103515245+12345)&0x7fffffff;return s/0x80000000;};
+    ai=PacAIlib.PacAI(m,{random:rnd});ai.start();lead=d.lead;hunt=d.hunt||0;run=true;loop();}
+  else if(d.cmd==='stop'){run=false;}
+  else if(d.cmd==='lead'){lead=d.lead;}};
+function loop(){
+  if(!run)return;const t0=performance.now();
+  while(ai.active&&performance.now()-t0<60){for(let i=0;i<300&&ai.active;i++)ai.stepSearch();}
+  const now=performance.now();
+  if(ai.bank&&ai.bank.frames<sentBest){sentBest=ai.bank.frames;const t=ai.bank.tape.slice();postMessage({type:'solved',tape:t,frames:ai.bank.frames,score:ai.bank.score,tries:ai.attempts},[t.buffer]);
+    if(hunt&&!huntEnd){huntEnd=1;ai.findFaster(100000);}}
+  if(!ai.active){run=false;postMessage({type:'done'});return;}
+  if(now-lastP>400){lastP=now;postMessage({type:'progress',status:ai.status,info:ai.info(),tries:ai.attempts,frames:ai.stats.frames+ai.stats.probeFrames});}
+  if(lead&&now-lastF>220){lastF=now;m.render();const fb=m.fb.slice();postMessage({type:'fb',fb},[fb.buffer]);}
+  setTimeout(loop,0);}
+`;
+  aiWorkerURL=URL.createObjectURL(new Blob([document.getElementById('libsrc').textContent,body],{type:'text/javascript'}));
+  return aiWorkerURL;}
+function aiKillWorkers(){for(const w of AI.workers){try{w.postMessage({cmd:'stop'});w.terminate();}catch(e){}}AI.workers=[];}
+function AIstop(why){aiKillWorkers();if(AI.phase==='search'&&AI.root&&mach){mach.load(AI.root);}AI.phase=AI.on?'wait':'off';AI.tape=null;aiBanner('');}
+function aiBanner(t){const b=$('aiBanner');b.textContent=t;b.classList.toggle('show',!!t);}
+function aiFmtT(ms){const s=Math.floor(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+function aiBegin(){
+  AI.root=mach.save();AI.rootLevel=aiLevel();AI.partial=mach.ram[0xE0E]>0;AI.key=aiKey(AI.rootLevel);AI.lives=mach.ram[0xE14];
+  AI.lastLevelStart=AI.rootLevel;
+  const saved=!AI.partial&&aiLib[AI.key];
+  if(saved){AI.tape=PL.tapeDecode(saved.t);AI.ti=0;AI.phase='lib';AI.note='SAVED LINE';return;}
+  aiStartSearch();}
+function aiStartSearch(){
+  if(!window.Worker){AI.phase='wait';aiBanner('AI NEEDS WEB WORKERS');return;}
+  aiKillWorkers();AI.phase='search';AI.startT=performance.now();AI.prog={};AI.best=null;AI.solvedMsg='';
+  const n=aiWorkerCount(),url=aiWorkerSrc();
+  for(let i=0;i<n;i++){const w=new Worker(url);const id=i;
+    w.onmessage=e=>aiOnMsg(id,e.data);w.onerror=e=>{aiBanner('AI WORKER ERROR: '+(e.message||''));};
+    w.postMessage({cmd:'start',set:romSet,snap:AI.root,seed:(Date.now()+i*7919)&0x7fffffff,lead:i===0,hunt:AI.hunt?1:0});
+    AI.workers.push(w);}
+}
+function aiOnMsg(id,d){
+  if(AI.phase!=='search')return;
+  if(d.type==='progress'){AI.prog[id]=d;}
+  else if(d.type==='fb'){if(AI.watch)aiDrawFb(d.fb);}
+  else if(d.type==='solved'){
+    if(!AI.best||d.frames<AI.best.frames){AI.best=d;}
+    if(!AI.hunt){aiAccept();}
+    else if(!AI.huntEnd){AI.huntEnd=performance.now()+AI.hunt*1000;}}
+  else if(d.type==='done'){if(AI.best&&AI.hunt&&AI.workers.length)AI.prog[id]={status:'done',tries:(AI.prog[id]||{}).tries||0};}
+}
+function aiAccept(){
+  const b=AI.best;aiKillWorkers();
+  if(!AI.partial){aiLib[AI.key]={t:PL.tapeEncode(b.tape),f:b.frames,s:b.score,tries:b.tries,at:Date.now()};aiLibSave();}
+  AI.solvedMsg='SOLVED L'+(AI.rootLevel+1)+' IN '+aiFmtT(performance.now()-AI.startT)+' ('+(b.frames/60).toFixed(1)+'S LINE)';
+  mach.load(AI.root);AI.tape=b.tape;AI.ti=0;AI.phase='replay';AI.huntEnd=0;aiRefreshStat();}
+function aiDrawFb(fb){for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x++)out32[ro+x]=fb[(223-x)*288+y];}ctx.putImageData(img,0,0);}
+// called once per emulated frame before the game runs; returns true if the AI owns the joystick
+function aiFrame(){
+  if(!AI.on||!mach)return false;
+  const r=mach.ram;
+  if(AI.phase==='wait'){
+    if(r[0xE00]!==3){ if((r[0xE00]===1||r[0xE00]===2)&&coinFrames===0&&s1Frames===0&&(!AI.credT||performance.now()-AI.credT>1500)){AI.credT=performance.now();if(r[0xE00]===2)s1Frames=8;else if(r[0xE6E]===0)coinFrames=8;} return false;}   // attract: coin; credit screen: 1P start
+    if(aiPlaying()&&(r[0xE0E]===0||AI.lastLevelStart<0||aiLevel()!==AI.lastLevelStart)){aiBegin();return aiFrame();}   // same frame: the line starts exactly at the root
+    return false;}
+  if(AI.phase==='lib'||AI.phase==='replay'){
+    if(r[0xDA5]!==0||r[0xE14]<AI.lives){ // the line failed (saved line from another version / timing): search instead
+      if(AI.phase==='lib'){delete aiLib[AI.key];aiLibSave();mach.load(AI.root);aiStartSearch();return true;}
+      AI.phase='wait';return false;}
+    if(AI.ti<AI.tape.length){const d=AI.tape[AI.ti++];mach.inp.in0=d===255?0xFF:(0xFF&~[4,8,2,1][d]);return true;}
+    AI.phase='wait';AI.lastLevelStart=AI.rootLevel;return false;}
+  return AI.phase==='search';
+}
+function aiTick(){ // banner + status, once per screen refresh
+  if(!AI.on){return;}
+  if(AI.phase==='search'){
+    const ps=Object.values(AI.prog);const tries=ps.reduce((s,p)=>s+(p.tries||0),0);
+    const lead=ps.slice().sort((a,b)=>((b.info&&b.info.pills)||0)*1e5+((b.info&&b.info.frame)||0)-(((a.info&&a.info.pills)||0)*1e5+((a.info&&a.info.frame)||0)))[0];
+    let t='AI ▸ SEARCHING LEVEL '+(AI.rootLevel+1)+' · '+AI.workers.length+' UNIVERSES · '+tries+' TRIES · '+aiFmtT(performance.now()-AI.startT);
+    if(lead&&lead.info)t+='\nBEST BRANCH: PILLS '+lead.info.pills+' · FRUIT '+lead.info.fruits+' · '+(lead.info.frame/60).toFixed(0)+'S IN';
+    if(AI.best)t+='\nSOLVED ('+(AI.best.frames/60).toFixed(1)+'S) — HUNTING FASTER '+Math.max(0,Math.ceil((AI.huntEnd-performance.now())/1000))+'S';
+    aiBanner(t);
+    if(AI.best&&AI.hunt&&AI.huntEnd&&performance.now()>AI.huntEnd)aiAccept();
+  } else if(AI.phase==='lib')aiBanner('AI ▸ LEVEL '+(AI.rootLevel+1)+' — PLAYING SAVED SOLUTION');
+  else if(AI.phase==='replay')aiBanner('AI ▸ '+AI.solvedMsg);
+  else if(AI.phase==='wait')aiBanner('AI ▸ WAITING FOR THE NEXT LEVEL');
+}
+window.__pacdbg=()=>({phase:AI.phase,on:AI.on,e00:mach&&mach.ram[0xE00],e04:mach&&mach.ram[0xE04],cred:mach&&mach.ram[0xE6E],coinFrames,s1Frames,paused:uiPaused});
+function aiSetOn(on){
+  AI.on=on;
+  if(on){if(opts.god){opts.god=false;saveOpts();refreshOpts();updateGod();}
+    AI.phase='wait';AI.lastLevelStart=aiPlaying()?-2:-1;}
+  else{AIstop('off');AI.phase='off';aiBanner('');}
+  $('aiOn').textContent='AI PLAY: '+(on?'ON':'OFF');$('aiOn').style.color=on?'#7bff9b':'';$('aiOn').style.borderColor=on?'#7bff9b':'';
+  aiRefreshStat();}
+function aiRefreshStat(){
+  const ks=Object.keys(aiLib).sort((a,b)=>parseInt(a.slice(1))-parseInt(b.slice(1)));
+  $('aiStat').textContent='SAVED SOLUTIONS: '+(ks.length?ks.map(k=>k.slice(1)+(k[0]==='H'?'(HARD)':'')+' '+(aiLib[k].f/60).toFixed(0)+'S').join(', '):'NONE YET')+'\nSEARCH UNIVERSES ON THIS DEVICE: '+aiWorkerCount()+(AI.solvedMsg?'\nLAST: '+AI.solvedMsg:'');}
+$('sAI').onclick=()=>{$('settings').classList.remove('show');aiRefreshStat();$('aiPanel').classList.add('show');uiPaused=true;};
+$('aiClose').onclick=()=>{$('aiPanel').classList.remove('show');uiPaused=false;};
+$('aiOn').onclick=()=>{if(!mach){aiBanner('LOAD THE ROMS FIRST');return;}aiSetOn(!AI.on);$('aiPanel').classList.remove('show');uiPaused=false;};
+const HUNTS=[0,30,120];
+try{AI.hunt=+(localStorage.getItem('pacemu-ai-hunt')||0);}catch(e){}
+function aiHuntLabel(){$('aiHunt').textContent='AFTER SOLVING: '+(AI.hunt?'HUNT FASTER '+(AI.hunt>=60?AI.hunt/60+' MIN':AI.hunt+'S'):'PLAY IT');}
+$('aiHunt').onclick=()=>{AI.hunt=HUNTS[(HUNTS.indexOf(AI.hunt)+1)%HUNTS.length];try{localStorage.setItem('pacemu-ai-hunt',AI.hunt);}catch(e){}aiHuntLabel();};
+aiHuntLabel();
+$('aiWatch').onclick=()=>{AI.watch=!AI.watch;$('aiWatch').textContent='SHOW SEARCH: '+(AI.watch?'ON':'OFF');};
+$('aiExport').onclick=()=>{const blob=new Blob([JSON.stringify({format:'pacemu-ai-lib',version:1,lib:aiLib},null,1)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='pacman-ai-solutions.json';document.body.appendChild(a);a.click();a.remove();};
+$('aiImport').onclick=()=>$('aiFile').click();
+$('aiFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const j=JSON.parse(await f.text());const lib=j.lib||j;let n=0;for(const k in lib){const v=lib[k];if(v&&typeof v.t==='string'&&v.f>0&&(!aiLib[k]||v.f<aiLib[k].f)){aiLib[k]=v;n++;}}aiLibSave();aiRefreshStat();$('aiStat').textContent+='\nIMPORTED '+n;}catch(err){$('aiStat').textContent+='\nIMPORT FAILED';}};
+$('aiClear').onclick=()=>{aiLib={};aiLibSave();aiRefreshStat();};
+aiRefreshStat();
+
 // ---------- main loop ----------
 function updateInputs(){
   let in0=0xFF,in1=0xFF;
@@ -891,13 +1403,15 @@ function updateInputs(){
   if(s1Held||s1Frames>0){in1&=~0x20;if(s1Frames>0)s1Frames--;}
   if(s2Held||s2Frames>0){in1&=~0x40;if(s2Frames>0)s2Frames--;}
   mach.inp.in0=in0;mach.inp.in1=in1;
+  if(aiFrame())mach.inp.in0=(mach.inp.in0&0xFF);
 }
 const FRAME=1000/60.606;let last=performance.now(),acc=0;
 function loop(t){
   acc+=t-last;last=t;if(acc>200)acc=FRAME;
-  if(mach&&!uiPaused){let n=0;const F=FRAME/opts.speed;updateGod();mach.inp.dsw=dipValue();while(acc>=F&&n<8){updateInputs();mach.frame();acc-=F;n++;}
-    const fb=mach.fb;for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x++)out32[ro+x]=fb[(223-x)*288+y];}
-    ctx.putImageData(img,0,0);}
+  aiTick();
+  if(mach&&!uiPaused&&AI.phase!=='search'){let n=0;const F=FRAME/opts.speed;updateGod();mach.inp.dsw=dipValue();while(acc>=F&&n<8){updateInputs();if(AI.phase==='search')break;mach.frame();acc-=F;n++;}
+    if(AI.phase!=='search'){const fb=mach.fb;for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x++)out32[ro+x]=fb[(223-x)*288+y];}
+    ctx.putImageData(img,0,0);}}
   else acc=0;
   applyCRT();
   requestAnimationFrame(loop);
