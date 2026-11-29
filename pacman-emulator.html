@@ -21,6 +21,7 @@ html,body{height:100%;overflow:hidden;background:#000 !important;color:#fff;font
 .cabinet{display:flex;flex-direction:column;height:100dvh;width:100vw;background:#000;overflow:hidden;padding-top:var(--top)}
 .screen{flex:0 0 auto;display:flex;justify-content:center;align-items:flex-start;background:#000}
 .screenwrap{position:relative;width:min(100vw,calc((100dvh - 220px - var(--top) - var(--bot)) * 224 / 288))}
+#crt{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;background:transparent;image-rendering:auto}
 #game{display:block;width:100%;height:auto;background:#000;image-rendering:pixelated;image-rendering:crisp-edges}
 .deck{flex:1 1 auto;min-height:200px;position:relative;display:flex;align-items:center;justify-content:space-evenly;gap:10px;
   padding:16px 64px calc(12px + env(safe-area-inset-bottom)) 14px;
@@ -83,13 +84,21 @@ html,body{height:100%;overflow:hidden;background:#000 !important;color:#fff;font
 .set-btn{display:block;width:100%;font-family:inherit;font-size:9px;padding:10px;background:#0c0c14;color:#ffce1f;border:1px solid #ffce1f;border-radius:6px;cursor:pointer}
 .set-btn.cyan{color:#19e7e7;border-color:#19e7e7}.set-btn.red{color:#ff7a7a;border-color:#ff7a7a}
 .set-close{background:#19e7e7;color:#000;border:none;margin-top:4px}
+.crt-panel{display:none;position:fixed;top:calc(6px + var(--top));right:6px;z-index:210;width:200px;background:rgba(12,12,20,.92);border:2px solid #19e7e7;border-radius:10px;padding:10px;font-family:inherit}
+.crt-panel.show{display:block}
+.crt-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.crt-head span{font-size:9px;color:#19e7e7;letter-spacing:1px}
+.crt-done{font-family:inherit;font-size:8px;background:#19e7e7;color:#000;border:none;border-radius:5px;padding:4px 8px}
+.crt-on{display:block;width:100%;font-family:inherit;font-size:8px;padding:7px;margin-bottom:9px;background:#0c0c14;color:#7bff9b;border:1px solid #7bff9b;border-radius:5px}
+.crt-lbl{font-size:7px;color:#9ad;margin:8px 0 3px;display:flex;justify-content:space-between}
+.crt-panel input{width:100%;accent-color:#19e7e7}
 .set-note{font-size:6px;color:#888;line-height:1.8;text-align:center}
 </style>
 </head>
 <body>
 <div class="cabinet">
   <div class="screen"><div class="screenwrap">
-    <canvas id="game" width="224" height="288"></canvas>
+    <canvas id="game" width="224" height="288"></canvas><canvas id="crt"></canvas>
     <div id="overlay">
       <div class="ov-title">PAC-MAN<br>ARCADE EMULATOR</div>
       <div id="msg">Load your MAME <b>pacman.zip</b>
@@ -121,6 +130,7 @@ this phone, so you only do it once.</div>
 <div id="settings"><div class="set-box">
   <div class="set-title">SETTINGS</div>
   <button class="set-btn" id="sSound">SOUND: ON</button>
+  <button class="set-btn cyan" id="sCrt">CRT: ON</button>
   <button class="set-btn cyan" id="sLoad">LOAD ROM ZIP</button>
   <button class="set-btn cyan" id="sReset">RESET GAME</button>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
@@ -128,6 +138,14 @@ this phone, so you only do it once.</div>
   <div class="set-note">GAME PAUSES WHILE THIS IS OPEN</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
+<div class="crt-panel" id="crtPanel">
+  <div class="crt-head"><span>CRT</span><button class="crt-done" id="crtDone">DONE</button></div>
+  <button class="crt-on" id="crtOn">EFFECT: ON</button>
+  <div class="crt-lbl" style="margin-top:0"><span>DARK LINE</span><span id="crtDarkVal"></span></div><input id="crtDark" type="range" min="0" max="50" step="1">
+  <div class="crt-lbl"><span>LIGHT LINE</span><span id="crtLightVal"></span></div><input id="crtLight" type="range" min="0" max="15" step="1">
+  <div class="crt-lbl"><span>CYCLE</span><span id="crtCycleVal"></span></div><input id="crtCycle" type="range" min="10" max="80" step="1">
+  <div class="crt-lbl"><span>WIDTH</span><span id="crtWidthVal"></span></div><input id="crtWidth" type="range" min="1" max="8" step="1">
+</div>
 <input type="file" id="file" multiple hidden>
 <script>
 // Compact Z80 CPU core
@@ -568,7 +586,7 @@ function setDir(d){
   joyEl.style.setProperty('--tx',v[0]*THROW+'px');joyEl.style.setProperty('--ty',v[1]*THROW+'px');
   for(const k in arrows)arrows[k].classList.toggle('lit',k===d);
 }
-function isUI(t){return t&&t.closest&&(t.closest('button')||t.closest('#settings')||t.closest('#overlay:not(.hidden)'));}
+function isUI(t){return t&&t.closest&&(t.closest('button')||t.closest('#settings')||t.closest('#crtPanel')||t.closest('#overlay:not(.hidden)'));}
 let sw=null;const DEAD=10;
 document.addEventListener('pointerdown',e=>{if(isUI(e.target))return;initAudio();sw={x:e.clientX,y:e.clientY,id:e.pointerId};});
 document.addEventListener('pointermove',e=>{if(!sw||e.pointerId!==sw.id)return;const dx=e.clientX-sw.x,dy=e.clientY-sw.y;
@@ -623,6 +641,39 @@ $('sUpd').onclick=async()=>{const b=$('sUpd');
     else{b.textContent=d.failed?'OFFLINE':'UP TO DATE';setTimeout(()=>b.textContent='CHECK FOR UPDATES',2000);}};
   reg.active.postMessage({type:'check-updates'},[ch.port2]);};
 
+
+// ---------- CRT overlay: device-pixel scanlines with a slow rolling brightness wave ----------
+let crtOn=true,CRT_LIGHT=0.04,CRT_DARK=0.07,CRT_WAVELEN_CSS=3,CRT_PERIOD_SEC=3.7;
+try{const s=JSON.parse(localStorage.getItem('pacemu-crt')||'null');if(s){crtOn=s.on;CRT_LIGHT=s.l;CRT_DARK=s.d;CRT_WAVELEN_CSS=s.w;CRT_PERIOD_SEC=s.p;}}catch(e){}
+function crtSave(){try{localStorage.setItem('pacemu-crt',JSON.stringify({on:crtOn,l:CRT_LIGHT,d:CRT_DARK,w:CRT_WAVELEN_CSS,p:CRT_PERIOD_SEC}));}catch(e){}}
+const crtCanvas=$('crt'),cctx=crtCanvas.getContext('2d');let crtPat=null,crtLam=0;
+function crtBuildPattern(){const dpr=window.devicePixelRatio||1;crtLam=Math.max(2,Math.round(CRT_WAVELEN_CSS*dpr));
+  const tile=document.createElement('canvas');tile.width=1;tile.height=crtLam;const tx=tile.getContext('2d');
+  for(let y=0;y<crtLam;y++){const w=Math.sin((Math.PI*2)*(y+0.5)/crtLam);tx.fillStyle=w>=0?'#fff':'#000';tx.globalAlpha=w>=0?w*CRT_LIGHT:-w*CRT_DARK;tx.fillRect(0,y,1,1);}
+  crtPat=cctx.createPattern(tile,'repeat');}
+function crtSize(){const r=crtCanvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1;const w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));
+  if(crtCanvas.width!==w||crtCanvas.height!==h){crtCanvas.width=w;crtCanvas.height=h;}}
+function applyCRT(){
+  if(!crtOn||!mach){if(crtCanvas.width)cctx.clearRect(0,0,crtCanvas.width,crtCanvas.height);return;}
+  if(!crtPat)crtBuildPattern();crtSize();const W=crtCanvas.width,H=crtCanvas.height;
+  const off=((performance.now()/1000)*(crtLam/CRT_PERIOD_SEC))%crtLam;
+  cctx.clearRect(0,0,W,H);cctx.save();cctx.translate(0,off);cctx.fillStyle=crtPat;cctx.fillRect(0,-off-crtLam,W,H+crtLam*2);cctx.restore();}
+function crtRefresh(){
+  $('crtOn').textContent='EFFECT: '+(crtOn?'ON':'OFF');const c=crtOn?'#7bff9b':'#ffce1f';$('crtOn').style.color=c;$('crtOn').style.borderColor=c;
+  $('sCrt').textContent='CRT: '+(crtOn?'ON':'OFF');
+  $('crtDarkVal').textContent=CRT_DARK.toFixed(2);$('crtLightVal').textContent=CRT_LIGHT.toFixed(2);$('crtCycleVal').textContent=CRT_PERIOD_SEC.toFixed(1)+'s';$('crtWidthVal').textContent=CRT_WAVELEN_CSS+'px';}
+function crtOpen(){$('crtDark').value=Math.round(CRT_DARK*100);$('crtLight').value=Math.round(CRT_LIGHT*100);$('crtCycle').value=Math.round(CRT_PERIOD_SEC*10);$('crtWidth').value=CRT_WAVELEN_CSS;
+  crtRefresh();$('settings').classList.remove('show');$('crtPanel').classList.add('show');uiPaused=true;}
+$('sCrt').onclick=crtOpen;
+$('crtOn').onclick=()=>{crtOn=!crtOn;crtRefresh();crtSave();applyCRT();};
+$('crtDone').onclick=()=>{$('crtPanel').classList.remove('show');uiPaused=false;crtSave();};
+$('crtDark').oninput=e=>{CRT_DARK=e.target.value/100;crtBuildPattern();crtRefresh();};
+$('crtLight').oninput=e=>{CRT_LIGHT=e.target.value/100;crtBuildPattern();crtRefresh();};
+$('crtCycle').oninput=e=>{CRT_PERIOD_SEC=e.target.value/10;crtRefresh();};
+$('crtWidth').oninput=e=>{CRT_WAVELEN_CSS=+e.target.value;crtBuildPattern();crtRefresh();};
+addEventListener('resize',()=>{crtPat=null;});
+crtRefresh();
+
 // ---------- main loop ----------
 function updateInputs(){
   let in0=0xFF,in1=0xFF;
@@ -639,6 +690,7 @@ function loop(t){
     const fb=mach.fb;for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x++)out32[ro+x]=fb[(223-x)*288+y];}
     ctx.putImageData(img,0,0);}
   else acc=0;
+  applyCRT();
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
