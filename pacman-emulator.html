@@ -170,7 +170,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sReset">RESET GAME</button>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 14</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 15</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -740,7 +740,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=14;
+const APP_VERSION=15;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -843,7 +843,26 @@ let rackFrames=0;
 // before the target, then pulse rack test so the game finishes the board and advances into it.
 function inGame(){if(!mach)return false;if(mach.ram[0xE00]!==3){fx('skipFx','START A GAME');return false;}return true;}
 function nextLevel(){if(!inGame())return;rackFrames=3;fx('skipFx','NEXT LEVEL');}
-function goToLevel(n){if(!inGame())return;n=Math.max(1,Math.min(256,n|0));mach.ram[0xE13]=(n-2)&255;rackFrames=3;fx('skipFx','LEVEL '+n);}
+// The game tracks difficulty separately from the level number:
+//   4E13 = level (0-based), 4E0A/4E0B = pointer into the per-level difficulty index table,
+//   4E73/4E74 = start of that table (normal and hard boards use different tables).
+// The table's last entry is reused for every level from 21 on, so the pointer stops there.
+// To jump, put BOTH one level before the target; the board's own level-advance code then
+// moves both forward and loads that level's speeds and blue-ghost time.
+function goToLevel(n){
+  if(!inGame())return;n=Math.max(1,Math.min(256,n|0));
+  const r=mach.ram,rom=mach.rom,base=r[0xE73]|(r[0xE74]<<8);
+  if(base<0x40||base>0x3F00){fx('skipFx','CAN\'T JUMP');return;}
+  const lastVal=rom[0x7C];                       // level 21+ entry (end of the normal table)
+  let cap=0;while(cap<40&&rom[base+cap]!==lastVal)cap++;   // index of the "21+" entry in this table
+  if(cap>=40){fx('skipFx','CAN\'T JUMP');return;}
+  const prev=n-2;                                // level index just before the target
+  let ptr;
+  if(prev<0){ptr=base-1;if(rom[ptr]===lastVal){fx('skipFx','USE RESET');return;}}
+  else ptr=base+Math.min(prev,cap);
+  r[0xE13]=prev&255;r[0xE0A]=ptr&255;r[0xE0B]=ptr>>8;
+  rackFrames=3;fx('skipFx','LEVEL '+n);
+}
 let lvlPick=1;
 function lvlShow(){$('lvlVal').textContent=lvlPick;}
 function openLevelPicker(){if(!inGame())return;const cur=mach.ram[0xE13]+1;lvlPick=Math.min(256,cur+1);
