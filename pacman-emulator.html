@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="manifest" href="pacman-emulator.webmanifest">
+<meta name="theme-color" content="#0b0b12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="icon" type="image/png" href="data:image/png;base64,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">
+<link rel="apple-touch-icon" href="data:image/png;base64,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">
+<title>Pac-Man Arcade Emulator</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;background:#0b0b12;color:#ddd;font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overscroll-behavior:none}
+body{display:flex;flex-direction:column;align-items:center;padding:env(safe-area-inset-top) 8px env(safe-area-inset-bottom)}
+header{width:100%;max-width:520px;display:flex;align-items:center;gap:8px;padding:8px 0}
+header h1{font-size:15px;margin:0;flex:1;color:#ffd84a;letter-spacing:.5px}
+.btn{background:#22243a;color:#eee;border:1px solid #3a3d5c;border-radius:10px;padding:8px 12px;font:inherit;font-weight:600;cursor:pointer}
+.btn:active{background:#3a3d5c}
+#screenWrap{position:relative;width:100%;max-width:520px;flex:1 1 auto;min-height:0;display:flex;justify-content:center;align-items:center;touch-action:none}
+canvas{image-rendering:pixelated;image-rendering:crisp-edges;background:#000;max-width:100%;max-height:100%;aspect-ratio:224/288;height:100%;border-radius:4px}
+#overlay{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:20px;background:rgba(5,5,10,.92);border-radius:4px;gap:12px}
+#overlay.hidden{display:none}
+#overlay h2{margin:0;color:#ffd84a;font-size:18px}
+#msg{max-width:420px;font-size:13px;color:#bbb;text-align:left;white-space:pre-wrap}
+#msg b{color:#fff}.ok{color:#6f6}.bad{color:#f77}
+#controls{width:100%;max-width:520px;display:flex;justify-content:space-between;align-items:center;padding:10px 4px 14px;gap:10px;touch-action:none}
+#dpad{position:relative;width:150px;height:150px;flex:none}
+#dpad div{position:absolute;width:50px;height:50px;background:#22243a;border:1px solid #3a3d5c;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;color:#aaa}
+#dpad div.on{background:#ffd84a;color:#000}
+#dU{left:50px;top:0}#dD{left:50px;top:100px}#dL{left:0;top:50px}#dR{left:100px;top:50px}
+#side{display:flex;flex-direction:column;gap:10px;align-items:flex-end}
+.small{flex-wrap:wrap;justify-content:flex-end}
+.big{width:110px;height:54px;border-radius:27px;font-size:15px}
+#coin{background:#3b2a12;border-color:#7a5a20}#start{background:#123b1c;border-color:#207a3a}
+.small{display:flex;gap:6px}.small .btn{padding:6px 9px;font-size:12px}
+#hint{font-size:11px;color:#777;text-align:center;padding-bottom:6px}
+@media (min-width:700px) and (pointer:fine){#controls{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>PAC-MAN ARCADE</h1>
+  <button class="btn" id="loadBtn">Load ROM zip</button>
+  <input type="file" id="file" multiple hidden>
+</header>
+<div id="screenWrap">
+  <canvas id="cv" width="224" height="288"></canvas>
+  <div id="overlay">
+    <h2>Pac-Man (Midway / Namco) arcade emulator</h2>
+    <div id="msg">Load your MAME-style <b>pacman.zip</b> (or <b>puckman.zip</b>). You can pick several zips or loose ROM files at once — they're merged.
+
+Needed files:
+• pacman.6e, .6f, .6h, .6j (program)
+• pacman.5e, .5f (graphics)
+• 82s123.7f, 82s126.4a (colors)
+• 82s126.1m (sound, optional)</div>
+    <button class="btn" id="loadBtn2">Choose ROM file(s)</button>
+  </div>
+</div>
+<div id="controls">
+  <div id="dpad"><div id="dU">▲</div><div id="dL">◀</div><div id="dR">▶</div><div id="dD">▼</div></div>
+  <div id="side">
+    <button class="btn big" id="coin">COIN</button>
+    <button class="btn big" id="start">1P START</button>
+    <div class="small"><button class="btn" id="start2">2P</button><button class="btn" id="pause">Pause</button><button class="btn" id="mute">Sound</button><button class="btn" id="rst">Reset</button><button class="btn" id="forget">Forget</button><button class="btn" id="upd">Update</button></div>
+  </div>
+</div>
+<div id="hint">Swipe on the screen or use the pad · Keyboard: arrows, 5 = coin, 1/2 = start, P = pause</div>
+<script>
+// Compact Z80 CPU core
+function Z80(bus){
+  const CF=1,NF=2,PF=4,XF=8,HF=16,YF=32,ZF=64,SF=128;
+  const SZ=new Uint8Array(256),SZP=new Uint8Array(256);
+  for(let i=0;i<256;i++){
+    SZ[i]=(i&0x80)|(i?0:ZF)|(i&(XF|YF));
+    let p=i;p^=p>>4;p^=p>>2;p^=p>>1;
+    SZP[i]=SZ[i]|((p&1)?0:PF);
+  }
+  const CYC=[
+    4,10,7,6,4,4,7,4,4,11,7,6,4,4,7,4, 8,10,7,6,4,4,7,4,12,11,7,6,4,4,7,4,
+    7,10,16,6,4,4,7,4,7,11,16,6,4,4,7,4, 7,10,13,6,11,11,10,4,7,11,13,6,4,4,7,4,
+    4,4,4,4,4,4,7,4,4,4,4,4,4,4,7,4, 4,4,4,4,4,4,7,4,4,4,4,4,4,4,7,4,
+    4,4,4,4,4,4,7,4,4,4,4,4,4,4,7,4, 7,7,7,7,7,7,4,7,4,4,4,4,4,4,7,4,
+    4,4,4,4,4,4,7,4,4,4,4,4,4,4,7,4, 4,4,4,4,4,4,7,4,4,4,4,4,4,4,7,4,
+    4,4,4,4,4,4,7,4,4,4,4,4,4,4,7,4, 4,4,4,4,4,4,7,4,4,4,4,4,4,4,7,4,
+    5,10,10,10,10,11,7,11,5,10,10,0,10,17,7,11, 5,10,10,11,10,11,7,11,5,4,10,11,10,0,7,11,
+    5,10,10,19,10,11,7,11,5,4,10,4,10,0,7,11, 5,10,10,4,10,11,7,11,5,6,10,4,10,0,7,11];
+  let A=0xFF,F=0xFF,B=0,C=0,D=0,E=0,H=0,L=0;
+  let A2=0,F2=0,B2=0,C2=0,D2=0,E2=0,H2=0,L2=0;
+  let IX=0xFFFF,IY=0xFFFF,SP=0xFFFF,PC=0,I=0,R=0;
+  let IFF1=0,IFF2=0,IM=0,halted=false,eiDelay=false,irqLine=false,irqVector=0xFF;
+  let xy=0,cyc=0;
+  const rd=bus.read,wr=bus.write;
+  function fetch(){const v=rd(PC);PC=(PC+1)&0xFFFF;return v;}
+  function fetchS(){const v=fetch();return v<128?v:v-256;}
+  function fetch16(){const l=fetch();return l|(fetch()<<8);}
+  function fetchOp(){R=(R&0x80)|((R+1)&0x7F);return fetch();}
+  function rd16(a){return rd(a)|(rd((a+1)&0xFFFF)<<8);}
+  function wr16(a,v){wr(a,v&255);wr((a+1)&0xFFFF,v>>8);}
+  function push(v){SP=(SP-1)&0xFFFF;wr(SP,v>>8);SP=(SP-1)&0xFFFF;wr(SP,v&255);}
+  function pop(){const v=rd(SP)|(rd((SP+1)&0xFFFF)<<8);SP=(SP+2)&0xFFFF;return v;}
+  const BC=()=>(B<<8)|C, DE=()=>(D<<8)|E, HLr=()=>(H<<8)|L;
+  function setBC(v){B=v>>8;C=v&255;} function setDE(v){D=v>>8;E=v&255;} function setHLr(v){H=v>>8;L=v&255;}
+  function getHL(){return xy===0?(H<<8)|L:xy===1?IX:IY;}
+  function setHL(v){if(xy===0){H=v>>8;L=v&255;}else if(xy===1)IX=v;else IY=v;}
+  function memAddr(){if(xy===0)return (H<<8)|L;cyc+=8;const d=fetchS();return ((xy===1?IX:IY)+d)&0xFFFF;}
+  function getR(i){switch(i){case 0:return B;case 1:return C;case 2:return D;case 3:return E;case 4:return H;case 5:return L;case 6:return rd(HLr());default:return A;}}
+  function setR(i,v){switch(i){case 0:B=v;break;case 1:C=v;break;case 2:D=v;break;case 3:E=v;break;case 4:H=v;break;case 5:L=v;break;case 6:wr(HLr(),v);break;default:A=v;}}
+  function getRx(i){if(xy&&(i===4||i===5)){const r=xy===1?IX:IY;return i===4?r>>8:r&255;}return getR(i);}
+  function setRx(i,v){if(xy&&(i===4||i===5)){let r=xy===1?IX:IY;r=i===4?(r&255)|(v<<8):(r&0xFF00)|v;if(xy===1)IX=r;else IY=r;return;}setR(i,v);}
+  function getSS(i){switch(i){case 0:return BC();case 1:return DE();case 2:return getHL();default:return SP;}}
+  function setSS(i,v){switch(i){case 0:setBC(v);break;case 1:setDE(v);break;case 2:setHL(v);break;default:SP=v;}}
+  function cond(n){switch(n){case 0:return !(F&ZF);case 1:return !!(F&ZF);case 2:return !(F&CF);case 3:return !!(F&CF);case 4:return !(F&PF);case 5:return !!(F&PF);case 6:return !(F&SF);default:return !!(F&SF);}}
+  function alu(op,v){let r,c;
+    switch(op){
+      case 0:case 1:c=op===1?(F&CF):0;r=A+v+c;F=SZ[r&255]|((A^v^r)&HF)|(((A^r)&(v^r)&0x80)>>5)|(r>>8);A=r&255;break;
+      case 2:case 3:c=op===3?(F&CF):0;r=A-v-c;F=SZ[r&255]|NF|((A^v^r)&HF)|(((A^v)&(A^r)&0x80)>>5)|((r>>8)&1);A=r&255;break;
+      case 4:A&=v;F=SZP[A]|HF;break;
+      case 5:A^=v;F=SZP[A];break;
+      case 6:A|=v;F=SZP[A];break;
+      default:r=A-v;F=(SZ[r&255]&~(XF|YF))|(v&(XF|YF))|NF|((A^v^r)&HF)|(((A^v)&(A^r)&0x80)>>5)|((r>>8)&1);
+    }}
+  function inc8(v){const r=(v+1)&255;F=(F&CF)|SZ[r]|(r===0x80?PF:0)|((r&15)===0?HF:0);return r;}
+  function dec8(v){const r=(v-1)&255;F=(F&CF)|NF|SZ[r]|(r===0x7F?PF:0)|((v&15)===0?HF:0);return r;}
+  function add16(a,b){const r=a+b;F=(F&(SF|ZF|PF))|(((a^b^r)>>8)&HF)|((r>>16)&1)|((r>>8)&(XF|YF));return r&0xFFFF;}
+  function adc16(v){const a=getHL(),r=a+v+(F&CF);F=((r>>8)&(SF|XF|YF))|((r&0xFFFF)?0:ZF)|(((a^v^r)>>8)&HF)|(((a^~v)&(a^r)&0x8000)>>13)|((r>>16)&1);setHL(r&0xFFFF);}
+  function sbc16(v){const a=getHL(),r=a-v-(F&CF);F=((r>>8)&(SF|XF|YF))|((r&0xFFFF)?0:ZF)|NF|(((a^v^r)>>8)&HF)|(((a^v)&(a^r)&0x8000)>>13)|((r>>16)&1);setHL(r&0xFFFF);}
+  function rot(op,v){let r,c;
+    switch(op){
+      case 0:c=v>>7;r=((v<<1)|c)&255;break;
+      case 1:c=v&1;r=(v>>1)|(c<<7);break;
+      case 2:c=v>>7;r=((v<<1)|(F&CF))&255;break;
+      case 3:c=v&1;r=(v>>1)|((F&CF)<<7);break;
+      case 4:c=v>>7;r=(v<<1)&255;break;
+      case 5:c=v&1;r=(v>>1)|(v&0x80);break;
+      case 6:c=v>>7;r=((v<<1)|1)&255;break;
+      default:c=v&1;r=v>>1;
+    }F=SZP[r]|c;return r;}
+  function bitop(op,v){const x=op>>6,y=(op>>3)&7;
+    if(x===0)return rot(y,v);
+    if(x===1){F=(F&CF)|HF|(SZP[v&(1<<y)]&~(XF|YF))|(v&(XF|YF));return v;}
+    if(x===2)return v&~(1<<y);
+    return v|(1<<y);}
+  function execCB(){
+    if(xy){const d=fetchS();const op=fetch();const a=((xy===1?IX:IY)+d)&0xFFFF;const v=rd(a);const r=bitop(op,v);
+      if((op>>6)!==1){wr(a,r);const z=op&7;if(z!==6)setR(z,r);cyc+=19;}else cyc+=16;return;}
+    const op=fetchOp();const z=op&7;const v=getR(z);const r=bitop(op,v);
+    if((op>>6)!==1)setR(z,r);
+    cyc+=z===6?((op>>6)===1?12:15):8;}
+  function execED(){
+    const op=fetchOp();xy=0;cyc+=8;let v,t;
+    if(op>=0x40&&op<0x80){const y=(op>>3)&7,z=op&7,p=y>>1;
+      switch(z){
+        case 0:v=bus.in(BC());F=(F&CF)|SZP[v];if(y!==6)setR(y,v);cyc+=4;return;
+        case 1:bus.out(BC(),y===6?0:getR(y));cyc+=4;return;
+        case 2:if(y&1)adc16(getSS(p));else sbc16(getSS(p));cyc+=7;return;
+        case 3:t=fetch16();if(y&1)setSS(p,rd16(t));else wr16(t,getSS(p));cyc+=12;return;
+        case 4:v=A;A=0;alu(2,v);return;
+        case 5:IFF1=IFF2;PC=pop();cyc+=6;return;
+        case 6:IM=[0,0,1,2,0,0,1,2][y];return;
+        default:
+          switch(y){
+            case 0:I=A;cyc+=1;return; case 1:R=A;cyc+=1;return;
+            case 2:A=I;F=(F&CF)|SZ[A]|(IFF2?PF:0);cyc+=1;return;
+            case 3:A=R;F=(F&CF)|SZ[A]|(IFF2?PF:0);cyc+=1;return;
+            case 4:t=HLr();v=rd(t);wr(t,((A<<4)|(v>>4))&255);A=(A&0xF0)|(v&15);F=(F&CF)|SZP[A];cyc+=10;return;
+            case 5:t=HLr();v=rd(t);wr(t,((v<<4)|(A&15))&255);A=(A&0xF0)|(v>>4);F=(F&CF)|SZP[A];cyc+=10;return;
+            default:return;
+          }
+      }}
+    if(op>=0xA0&&op<0xC0&&(op&7)<4){
+      const dec=op&8,rep=op&16,z=op&3,inc=dec?0xFFFF:1;let bc;
+      cyc+=8;
+      if(z===0){v=rd(HLr());wr(DE(),v);setHLr((HLr()+inc)&0xFFFF);setDE((DE()+inc)&0xFFFF);bc=(BC()-1)&0xFFFF;setBC(bc);
+        const n=v+A;F=(F&(SF|ZF|CF))|(bc?PF:0)|(n&XF)|((n<<4)&YF);
+        if(rep&&bc){PC=(PC-2)&0xFFFF;cyc+=5;}}
+      else if(z===1){v=rd(HLr());const r=(A-v)&255;setHLr((HLr()+inc)&0xFFFF);bc=(BC()-1)&0xFFFF;setBC(bc);
+        F=(F&CF)|NF|(SZ[r]&~(XF|YF))|((A^v^r)&HF)|(bc?PF:0);const n=r-((F&HF)?1:0);F|=(n&XF)|((n<<4)&YF);
+        if(rep&&bc&&r){PC=(PC-2)&0xFFFF;cyc+=5;}}
+      else if(z===2){v=bus.in(BC());wr(HLr(),v);setHLr((HLr()+inc)&0xFFFF);B=(B-1)&255;F=SZ[B]|NF;
+        if(rep&&B){PC=(PC-2)&0xFFFF;cyc+=5;}}
+      else{v=rd(HLr());B=(B-1)&255;bus.out(BC(),v);setHLr((HLr()+inc)&0xFFFF);F=SZ[B]|NF;
+        if(rep&&B){PC=(PC-2)&0xFFFF;cyc+=5;}}
+    }}
+  function takeIrq(){
+    if(halted){halted=false;}
+    IFF1=IFF2=0;push(PC);R=(R&0x80)|((R+1)&0x7F);
+    if(IM===2){PC=rd16((I<<8)|(irqVector&0xFE));cyc+=19;}
+    else if(IM===1){PC=0x38;cyc+=13;}
+    else{PC=irqVector&0x38;cyc+=13;}
+    if(bus.irqAck)bus.irqAck();
+  }
+  function step(){
+    cyc=0;
+    if(irqLine&&IFF1&&!eiDelay){takeIrq();return cyc;}
+    eiDelay=false;
+    if(halted){R=(R&0x80)|((R+1)&0x7F);return 4;}
+    xy=0;let op=fetchOp();
+    while(op===0xDD||op===0xFD){xy=op===0xDD?1:2;cyc+=4;op=fetchOp();}
+    cyc+=CYC[op];
+    let t,v;
+    if(op>=0x40&&op<0x80){
+      if(op===0x76){halted=true;return cyc;}
+      const dst=(op>>3)&7,src=op&7;
+      if(src===6)setR(dst,rd(memAddr()));
+      else if(dst===6)wr(memAddr(),getR(src));
+      else setRx(dst,getRx(src));
+      return cyc;}
+    if(op>=0x80&&op<0xC0){const s=op&7;alu((op>>3)&7,s===6?rd(memAddr()):getRx(s));return cyc;}
+    switch(op){
+      case 0x00:break;
+      case 0x01:case 0x11:case 0x21:case 0x31:setSS(op>>4,fetch16());break;
+      case 0x02:wr(BC(),A);break;
+      case 0x12:wr(DE(),A);break;
+      case 0x03:case 0x13:case 0x23:case 0x33:setSS(op>>4,(getSS(op>>4)+1)&0xFFFF);break;
+      case 0x0B:case 0x1B:case 0x2B:case 0x3B:setSS(op>>4,(getSS(op>>4)-1)&0xFFFF);break;
+      case 0x09:case 0x19:case 0x29:case 0x39:setHL(add16(getHL(),getSS(op>>4)));break;
+      case 0x04:case 0x0C:case 0x14:case 0x1C:case 0x24:case 0x2C:case 0x3C:{const r=(op>>3)&7;setRx(r,inc8(getRx(r)));break;}
+      case 0x05:case 0x0D:case 0x15:case 0x1D:case 0x25:case 0x2D:case 0x3D:{const r=(op>>3)&7;setRx(r,dec8(getRx(r)));break;}
+      case 0x06:case 0x0E:case 0x16:case 0x1E:case 0x26:case 0x2E:case 0x3E:setRx((op>>3)&7,fetch());break;
+      case 0x34:t=memAddr();wr(t,inc8(rd(t)));break;
+      case 0x35:t=memAddr();wr(t,dec8(rd(t)));break;
+      case 0x36:t=memAddr();wr(t,fetch());break;
+      case 0x07:v=A>>7;A=((A<<1)|v)&255;F=(F&(SF|ZF|PF))|(A&(XF|YF))|v;break;
+      case 0x0F:v=A&1;A=(A>>1)|(v<<7);F=(F&(SF|ZF|PF))|(A&(XF|YF))|v;break;
+      case 0x17:v=A>>7;A=((A<<1)|(F&CF))&255;F=(F&(SF|ZF|PF))|(A&(XF|YF))|v;break;
+      case 0x1F:v=A&1;A=(A>>1)|((F&CF)<<7);F=(F&(SF|ZF|PF))|(A&(XF|YF))|v;break;
+      case 0x08:t=A;A=A2;A2=t;t=F;F=F2;F2=t;break;
+      case 0x0A:A=rd(BC());break;
+      case 0x1A:A=rd(DE());break;
+      case 0x10:t=fetchS();B=(B-1)&255;if(B){PC=(PC+t)&0xFFFF;cyc+=5;}break;
+      case 0x18:t=fetchS();PC=(PC+t)&0xFFFF;break;
+      case 0x20:case 0x28:case 0x30:case 0x38:t=fetchS();if(cond((op>>3)&3)){PC=(PC+t)&0xFFFF;cyc+=5;}break;
+      case 0x22:wr16(fetch16(),getHL());break;
+      case 0x2A:setHL(rd16(fetch16()));break;
+      case 0x32:wr(fetch16(),A);break;
+      case 0x3A:A=rd(fetch16());break;
+      case 0x27:{let a=A,c=F&CF,h=F&HF,n=F&NF,diff=0,nc=0,nh;
+        if(h||(a&15)>9)diff=6;
+        if(c||a>0x99){diff|=0x60;nc=CF;}
+        if(n){nh=(h&&(a&15)<6)?HF:0;A=(a-diff)&255;}else{nh=(a&15)>9?HF:0;A=(a+diff)&255;}
+        F=SZP[A]|nc|nh|n;break;}
+      case 0x2F:A^=255;F=(F&(SF|ZF|PF|CF))|HF|NF|(A&(XF|YF));break;
+      case 0x37:F=(F&(SF|ZF|PF))|CF|(A&(XF|YF));break;
+      case 0x3F:F=((F&(SF|ZF|PF|CF))|((F&CF)<<4)|(A&(XF|YF)))^CF;break;
+      case 0xC0:case 0xC8:case 0xD0:case 0xD8:case 0xE0:case 0xE8:case 0xF0:case 0xF8:if(cond((op>>3)&7)){PC=pop();cyc+=6;}break;
+      case 0xC1:setBC(pop());break; case 0xD1:setDE(pop());break; case 0xE1:setHL(pop());break;
+      case 0xF1:t=pop();A=t>>8;F=t&255;break;
+      case 0xC2:case 0xCA:case 0xD2:case 0xDA:case 0xE2:case 0xEA:case 0xF2:case 0xFA:t=fetch16();if(cond((op>>3)&7))PC=t;break;
+      case 0xC3:PC=fetch16();break;
+      case 0xC4:case 0xCC:case 0xD4:case 0xDC:case 0xE4:case 0xEC:case 0xF4:case 0xFC:t=fetch16();if(cond((op>>3)&7)){push(PC);PC=t;cyc+=7;}break;
+      case 0xC5:push(BC());break; case 0xD5:push(DE());break; case 0xE5:push(getHL());break; case 0xF5:push((A<<8)|F);break;
+      case 0xC6:case 0xCE:case 0xD6:case 0xDE:case 0xE6:case 0xEE:case 0xF6:case 0xFE:alu((op>>3)&7,fetch());break;
+      case 0xC7:case 0xCF:case 0xD7:case 0xDF:case 0xE7:case 0xEF:case 0xF7:case 0xFF:push(PC);PC=op&0x38;break;
+      case 0xC9:PC=pop();break;
+      case 0xCB:execCB();break;
+      case 0xCD:t=fetch16();push(PC);PC=t;break;
+      case 0xD3:t=fetch();bus.out(t|(A<<8),A);break;
+      case 0xDB:t=fetch();A=bus.in(t|(A<<8));break;
+      case 0xD9:t=B;B=B2;B2=t;t=C;C=C2;C2=t;t=D;D=D2;D2=t;t=E;E=E2;E2=t;t=H;H=H2;H2=t;t=L;L=L2;L2=t;break;
+      case 0xE3:t=rd16(SP);wr16(SP,getHL());setHL(t);break;
+      case 0xE9:PC=getHL();break;
+      case 0xEB:t=D;D=H;H=t;t=E;E=L;L=t;break;
+      case 0xED:execED();break;
+      case 0xF3:IFF1=IFF2=0;break;
+      case 0xF9:SP=getHL();break;
+      case 0xFB:IFF1=IFF2=1;eiDelay=true;break;
+    }
+    return cyc;
+  }
+  function reset(){PC=0;IFF1=IFF2=0;IM=0;halted=false;I=0;R=0;SP=0xFFFF;A=F=0xFF;irqLine=false;}
+  return {step,reset,
+    setIrq(on,vec){irqLine=on;if(vec!==undefined)irqVector=vec;},
+    setVector(v){irqVector=v;},
+    get pc(){return PC;},set pc(v){PC=v;},
+    regs(){return {A,F,B,C,D,E,H,L,SP,PC};},
+    setRegs(o){if('C' in o)C=o.C;if('E' in o)E=o.E;if('D' in o)D=o.D;if('A' in o)A=o.A;}};
+}
+
+
+// ---------- ZIP / inflate ----------
+function inflateRaw(src, outSize){
+  let out=new Uint8Array(outSize||src.length*4+1024),op=0,ip=0,bb=0,bc=0;
+  function need(n){if(op+n>out.length){const o=new Uint8Array(Math.max(out.length*2,op+n));o.set(out);out=o;}}
+  function bits(n){while(bc<n){if(ip>=src.length)throw new Error('truncated');bb|=src[ip++]<<bc;bc+=8;}const v=bb&((1<<n)-1);bb>>>=n;bc-=n;return v;}
+  function build(len,n){const count=new Uint16Array(16),sym=new Uint16Array(n),offs=new Uint16Array(16);
+    for(let i=0;i<n;i++)count[len[i]]++;count[0]=0;for(let i=1;i<16;i++)offs[i]=offs[i-1]+count[i-1];
+    for(let i=0;i<n;i++)if(len[i])sym[offs[len[i]]++]=i;return {count,sym};}
+  function decode(h){let code=0,first=0,index=0;for(let l=1;l<16;l++){code|=bits(1);const c=h.count[l];if(code-c<first)return h.sym[index+(code-first)];index+=c;first+=c;first<<=1;code<<=1;}throw new Error('bad code');}
+  const LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],
+        LE=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0],
+        DB=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577],
+        DEx=[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+  let fixL=null,fixD=null,last=0;
+  do{last=bits(1);const type=bits(2);
+    if(type===0){bb=0;bc=0;const len=src[ip]|(src[ip+1]<<8);ip+=4;need(len);out.set(src.subarray(ip,ip+len),op);op+=len;ip+=len;continue;}
+    let lt,dt;
+    if(type===1){if(!fixL){const l=new Uint8Array(288);for(let i=0;i<288;i++)l[i]=i<144?8:i<256?9:i<280?7:8;fixL=build(l,288);const d=new Uint8Array(30).fill(5);fixD=build(d,30);}lt=fixL;dt=fixD;}
+    else if(type===2){const hl=bits(5)+257,hd=bits(5)+1,hc=bits(4)+4,ord=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+      const cl=new Uint8Array(19);for(let i=0;i<hc;i++)cl[ord[i]]=bits(3);const ch=build(cl,19);
+      const lens=new Uint8Array(hl+hd);let i=0;
+      while(i<hl+hd){const s=decode(ch);if(s<16)lens[i++]=s;else{let rep,v=0;if(s===16){v=lens[i-1];rep=3+bits(2);}else if(s===17)rep=3+bits(3);else rep=11+bits(7);while(rep--)lens[i++]=v;}}
+      lt=build(lens.subarray(0,hl),hl);dt=build(lens.subarray(hl),hd);}
+    else throw new Error('bad block');
+    for(;;){const s=decode(lt);if(s<256){need(1);out[op++]=s;}else if(s===256)break;else{const k=s-257;const len=LB[k]+bits(LE[k]);const dk=decode(dt);const dist=DB[dk]+bits(DEx[dk]);need(len);for(let j=0;j<len;j++){out[op]=out[op-dist];op++;}}}
+  }while(!last);
+  return out.subarray(0,op);
+}
+const CRCT=(()=>{const t=new Int32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c;}return t;})();
+function crc32(d){let c=-1;for(let i=0;i<d.length;i++)c=CRCT[(c^d[i])&255]^(c>>>8);return (c^-1)>>>0;}
+function unzip(buf){
+  const u=new Uint8Array(buf),dv=new DataView(buf),files=[];
+  let e=-1;for(let i=u.length-22;i>=Math.max(0,u.length-65558);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break;}}
+  if(e<0)throw new Error('Not a valid zip file');
+  let n=dv.getUint16(e+10,true),p=dv.getUint32(e+16,true);
+  for(let k=0;k<n;k++){
+    if(dv.getUint32(p,true)!==0x02014b50)break;
+    const method=dv.getUint16(p+10,true),csz=dv.getUint32(p+20,true),usz=dv.getUint32(p+24,true),
+      nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+    const name=new TextDecoder().decode(u.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;
+    if(name.endsWith('/'))continue;
+    const ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);const raw=u.subarray(ds,ds+csz);
+    let data;try{if(method===0)data=raw.slice();else if(method===8)data=inflateRaw(raw,usz).slice();else{files.push({name,error:'unsupported compression ('+method+')'});continue;}}
+    catch(err){files.push({name,error:String(err.message||err)});continue;}
+    files.push({name,data});
+  }
+  return files;
+}
+
+// ---------- ROM identification ----------
+const KNOWN_CRC={0xc1e6ab10:'cpu0',0x1a6fb2d4:'cpu1',0xbcdd1beb:'cpu2',0x817d94e3:'cpu3',0x0c944964:'tiles',0x958fedf9:'sprites',0x2fc650bd:'pal',0x3eb3a8e4:'lut',0xa9cc86bf:'wave'};
+const OTHER_SYS=[[/\.nes$/,'Nintendo NES'],[/\.(sfc|smc)$/,'Super Nintendo'],[/\.(gb|gbc)$/,'Game Boy'],[/\.gba$/,'Game Boy Advance'],[/\.a26$/,'Atari 2600'],[/\.(a52|a78|a5200|a7800)$/,'Atari 5200/7800'],[/\.(md|gen|smd)$/,'Sega Genesis'],[/\.(sms|gg)$/,'Sega Master System / Game Gear'],[/\.(z64|n64|v64)$/,'Nintendo 64'],[/\.(iso|cue|bin|chd)$/,'a disc-based console (or unknown)'],[/\.(pce)$/,'PC Engine'],[/\.(col)$/,'ColecoVision'],[/\.(int)$/,'Intellivision'],[/\.(exe|com|dsk|tap|tzx|d64|t64|prg|crt)$/,'a home computer / PC'],[/\.(lnx)$/,'Atari Lynx'],[/\.(nds)$/,'Nintendo DS']];
+function identify(pool){
+  const r={cpu:[null,null,null,null],cpuHalf:new Array(8).fill(null),cpuFull:null,tiles:null,sprites:null,chg:[null,null,null,null],pal:null,lut:null,wave:null,mspac:false,other:[]};
+  for(const f of pool){
+    if(!f.data)continue;
+    const base=f.name.split(/[\/\\]/).pop().toLowerCase(),ext=base.includes('.')?base.split('.').pop():'',sz=f.data.length;
+    const crcRole=KNOWN_CRC[crc32(f.data)];
+    if(/^(boot|u5|u6|u7)|mspac/.test(base))r.mspac=true;
+    for(const [re,sys] of OTHER_SYS)if(re.test(base)&&!(ext==='bin'&&sz<=0x4000))r.other.push(sys);
+    let m;
+    if(sz===4096&&['6e','6f','6h','6j'].includes(ext))r.cpu[['6e','6f','6h','6j'].indexOf(ext)]=f.data;
+    else if(sz===2048&&(m=base.match(/prg(\d)/)))r.cpuHalf[+m[1]-1]=f.data;
+    else if(sz===2048&&(m=base.match(/chg(\d)/)))r.chg[+m[1]-1]=f.data;
+    else if(sz===4096&&ext==='5e')r.tiles=f.data;
+    else if(sz===4096&&ext==='5f')r.sprites=f.data;
+    else if(sz===32&&!r.pal)r.pal=f.data;
+    else if(sz===256&&(ext==='4a'||/4a/.test(base)))r.lut=f.data;
+    else if(sz===256&&(ext==='1m'||/1m/.test(base)))r.wave=f.data;
+    else if(sz===16384&&!r.cpuFull)r.cpuFull=f.data;
+    else if(crcRole){if(crcRole.startsWith('cpu'))r.cpu[+crcRole[3]]=f.data;else r[crcRole]=f.data;}
+  }
+  const cat=(...a)=>{if(a.some(x=>!x))return null;const o=new Uint8Array(a.reduce((s,x)=>s+x.length,0));let p=0;for(const x of a){o.set(x,p);p+=x.length;}return o;};
+  const rom=cat(...r.cpu)||cat(...r.cpuHalf)||r.cpuFull;
+  const tiles=r.tiles||cat(r.chg[0],r.chg[1]),sprites=r.sprites||cat(r.chg[2],r.chg[3]);
+  const missing=[];
+  if(!rom)missing.push('program ROMs (pacman.6e / .6f / .6h / .6j — 4 KB each)');
+  if(!tiles)missing.push('tile graphics (pacman.5e — 4 KB)');
+  if(!sprites)missing.push('sprite graphics (pacman.5f — 4 KB)');
+  if(!r.pal)missing.push('color PROM (82s123.7f — 32 bytes)');
+  if(!r.lut)missing.push('palette PROM (82s126.4a — 256 bytes)');
+  return {rom,tiles,sprites,pal:r.pal,lut:r.lut,wave:r.wave,missing,mspac:r.mspac,other:[...new Set(r.other)]};
+}
+
+// ---------- Pac-Man hardware ----------
+function PacMachine(set){
+  const rom=new Uint8Array(0x4000);rom.set(set.rom.subarray(0,0x4000));
+  const ram=new Uint8Array(0x1000);const spr2=new Uint8Array(16);const snd=new Uint8Array(32);
+  let irqEnable=0,soundEnable=0,vector=0;
+  const inp={in0:0xFF,in1:0xFF,dsw:0xC9};
+  let z;
+  const bus={
+    read(a){a&=0x7FFF;if(a<0x4000)return rom[a];a&=0x5FFF;
+      if(a<0x5000){if(a>=0x4800&&a<0x4C00)return 0xBF;return ram[a-0x4000];}
+      switch(a&0xC0){case 0:return inp.in0;case 0x40:return inp.in1;case 0x80:return inp.dsw;default:return 0xFF;}},
+    write(a,v){a&=0x7FFF;if(a<0x4000)return;a&=0x5FFF;
+      if(a<0x5000){if(a>=0x4800&&a<0x4C00)return;ram[a-0x4000]=v;return;}
+      const o=a&0xFF;
+      if(o<0x40){const b=o&7;if(b===0){irqEnable=v&1;if(!irqEnable)z.setIrq(false);}else if(b===1)soundEnable=v&1;}
+      else if(o<0x60)snd[o-0x40]=v&15;
+      else if(o<0x70)spr2[o-0x60]=v;},
+    in(){return 0xFF;},
+    out(p,v){if((p&0xFF)===0){vector=v;z.setVector(v);}},
+    irqAck(){z.setIrq(false);}
+  };
+  z=Z80(bus);z.reset();
+  // palette
+  const pal=new Uint32Array(32);
+  for(let i=0;i<32;i++){const c=set.pal[i];
+    const r=((c>>0)&1)*0x21+((c>>1)&1)*0x47+((c>>2)&1)*0x97,g=((c>>3)&1)*0x21+((c>>4)&1)*0x47+((c>>5)&1)*0x97,b=((c>>6)&1)*0x51+((c>>7)&1)*0xAE;
+    pal[i]=0xFF000000|(b<<16)|(g<<8)|r;}
+  const lutIdx=new Uint8Array(256),lutCol=new Uint32Array(256);
+  for(let i=0;i<256;i++){lutIdx[i]=set.lut[i]&15;lutCol[i]=pal[lutIdx[i]];}
+  // decode gfx (native orientation)
+  const tpix=new Uint8Array(256*64),spix=new Uint8Array(64*256);
+  for(let t=0;t<256;t++)for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+    const byte=set.tiles[t*16+(x<4?8+y:y)],xx=x&3;tpix[t*64+y*8+x]=(((byte>>(7-xx))&1)<<1)|((byte>>(3-xx))&1);}
+  const XB=[8,8,8,8,16,16,16,16,24,24,24,24,0,0,0,0];
+  for(let s=0;s<64;s++)for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+    const byte=set.sprites[s*64+XB[x]+(y<8?y:24+y)],xx=x&3;spix[s*256+y*16+x]=(((byte>>(7-xx))&1)<<1)|((byte>>(3-xx))&1);}
+  const W=288,Hh=224,fb=new Uint32Array(W*Hh);
+  function tileOffs(col,row){row+=2;col-=2;return (col&0x20)?row+((col&0x1f)<<5):col+(row<<5);}
+  const toffs=new Uint16Array(36*28);for(let c=0;c<36;c++)for(let r=0;r<28;r++)toffs[r*36+c]=tileOffs(c,r);
+  function drawSprite(code,color,fx,fy,sx,sy){
+    const base=code*256,cb=(color&0x3F)*4;
+    for(let y=0;y<16;y++){const py=sy+y;if(py<0||py>=Hh)continue;const srcY=fy?15-y:y;
+      for(let x=0;x<16;x++){const px=sx+x;if(px<16||px>=272)continue;
+        const p=spix[base+srcY*16+(fx?15-x:x)],ci=(cb+p)&255;if(lutIdx[ci]===0)continue;fb[py*W+px]=lutCol[ci];}}}
+  function render(){
+    for(let r=0;r<28;r++)for(let c=0;c<36;c++){
+      const o=toffs[r*36+c],code=ram[o],cb=(ram[0x400+o]&0x1f)*4,tb=code*64;let fp=r*8*W+c*8;
+      for(let y=0;y<8;y++,fp+=W)for(let x=0;x<8;x++)fb[fp+x]=lutCol[cb+tpix[tb+y*8+x]];}
+    for(let offs=14;offs>=0;offs-=2){
+      const a=ram[0xFF0+offs],col=ram[0xFF1+offs],sx=272-spr2[offs+1],sy=spr2[offs]-31+(offs<=4?1:0);
+      drawSprite(a>>2,col&0x1f,a&1,a&2,sx,sy);
+      if(offs>4)drawSprite(a>>2,col&0x1f,a&1,a&2,sx-256,sy);}
+  }
+  const CPF=Math.round(3072000/60.606);
+  function frame(){let c=0;while(c<CPF)c+=z.step();render();if(irqEnable)z.setIrq(true);}
+  // sound: 3-voice WSG
+  const wave=new Int8Array(256);
+  if(set.wave)for(let i=0;i<256;i++)wave[i]=(set.wave[i]&15)-8;
+  const acc=[0,0,0];
+  function audio(out,rate){
+    const step=96000/rate;
+    const f=[snd[0x10]|(snd[0x11]<<4)|(snd[0x12]<<8)|(snd[0x13]<<12)|(snd[0x14]<<16),
+             (snd[0x16]<<4)|(snd[0x17]<<8)|(snd[0x18]<<12)|(snd[0x19]<<16),
+             (snd[0x1B]<<4)|(snd[0x1C]<<8)|(snd[0x1D]<<12)|(snd[0x1E]<<16)];
+    const w=[(snd[0x05]&7)*32,(snd[0x0A]&7)*32,(snd[0x0F]&7)*32],v=[snd[0x15],snd[0x1A],snd[0x1F]];
+    for(let i=0;i<out.length;i++){let s=0;
+      if(soundEnable&&set.wave)for(let k=0;k<3;k++){if(!v[k]||!f[k])continue;acc[k]=(acc[k]+f[k]*step)%1048576;s+=wave[w[k]+((acc[k]/32768)|0)]*v[k];}
+      out[i]=s/360;}
+  }
+  return {frame,fb,W,H:Hh,inp,audio,ram,reset(){z.reset();irqEnable=0;soundEnable=0;}};
+}
+
+
+(function(){
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d'),img=ctx.createImageData(224,288),out32=new Uint32Array(img.data.buffer);
+let pool=[],mach=null,paused=false,muted=false,actx=null,node=null;
+const dirs={up:false,down:false,left:false,right:false};let lastDir=null;
+let coinFrames=0,start1=false,start2=false,startFrames1=0,startFrames2=0;
+
+function show(html,ok){$('overlay').classList.remove('hidden');$('msg').innerHTML=html;}
+function esc(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
+function expand(name,buf,list,depth){
+  if(/\.zip$/i.test(name)||(new Uint8Array(buf,0,2)[0]===0x50&&new Uint8Array(buf,0,2)[1]===0x4B)){
+    let fs;try{fs=unzip(buf);}catch(e){list.push({name,error:e.message});return;}
+    for(const f of fs){if(f.data&&depth<3&&/\.zip$/i.test(f.name))expand(f.name,f.data.buffer.slice(f.data.byteOffset,f.data.byteOffset+f.data.length),list,depth+1);else list.push(f);}
+  }else list.push({name,data:new Uint8Array(buf)});
+}
+async function loadFiles(fileList){
+  for(const f of fileList){const buf=await f.arrayBuffer();expand(f.name,buf,pool,0);}
+  tryStart(true);
+}
+function tryStart(report){
+  const set=identify(pool);
+  if(set.missing.length){
+    let h='<b class="bad">Can\'t start yet — some ROMs are missing or the zip is the wrong one.</b>\n\n';
+    if(set.other.length)h+='This looks like a ROM for <b>'+esc(set.other.join(', '))+'</b>, not the arcade game. This emulator only runs the original arcade Pac-Man board.\n\n';
+    if(set.mspac)h+='These look like <b>Ms. Pac-Man</b> ROMs — that game is not supported here.\n\n';
+    h+='<b>Still missing:</b>\n• '+set.missing.map(esc).join('\n• ')+'\n\n';
+    h+='<b>Files found ('+pool.length+'):</b>\n'+(pool.slice(0,30).map(f=>'  '+esc(f.name)+(f.data?' — '+f.data.length+' bytes':' — <span class="bad">'+esc(f.error||'?')+'</span>')).join('\n')||'  (none)')+(pool.length>30?'\n  …':'');
+    h+='\n\nTip: with a MAME "split" set, load <b>pacman.zip</b> and <b>puckman.zip</b> together.';
+    show(h);$('loadBtn2').textContent='Add more ROM files';return;
+  }
+  try{mach=PacMachine(set);}catch(e){show('<b class="bad">Error starting: '+esc(e.message)+'</b>');return;}
+  $('overlay').classList.add('hidden');
+  if(!set.wave)console.warn('No sound PROM');
+  saveRoms(pool.filter(f=>f.data&&f.data.length<=65536));
+  initAudio();
+}
+function initAudio(){
+  if(actx){actx.resume&&actx.resume();return;}
+  try{const AC=window.AudioContext||window.webkitAudioContext;actx=new AC();
+    node=actx.createScriptProcessor(1024,0,1);
+    node.onaudioprocess=e=>{const o=e.outputBuffer.getChannelData(0);if(mach&&!paused&&!muted)mach.audio(o,actx.sampleRate);else o.fill(0);};
+    node.connect(actx.destination);}catch(e){console.warn(e);}
+}
+['loadBtn','loadBtn2'].forEach(id=>$(id).onclick=()=>{initAudio();$('file').click();});
+$('file').onchange=e=>{if(e.target.files.length)loadFiles(e.target.files);e.target.value='';};
+$('rst').onclick=()=>{if(mach)mach.reset();};
+$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause';};
+$('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'Muted':'Sound';initAudio();};
+
+function setDir(d){for(const k in dirs)dirs[k]=k===d;lastDir=d;updPad();}
+function updPad(){$('dU').classList.toggle('on',dirs.up);$('dD').classList.toggle('on',dirs.down);$('dL').classList.toggle('on',dirs.left);$('dR').classList.toggle('on',dirs.right);}
+function press(btn,fn,up){const el=$(btn);el.addEventListener('pointerdown',e=>{e.preventDefault();initAudio();fn();});if(up){el.addEventListener('pointerup',up);el.addEventListener('pointerleave',up);el.addEventListener('pointercancel',up);}}
+press('coin',()=>{coinFrames=8;});
+press('start',()=>{startFrames1=8;});
+press('start2',()=>{startFrames2=8;});
+// D-pad: drag across it
+const pad=$('dpad');
+function padAt(e){const r=pad.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;if(Math.hypot(x,y)<12)return;setDir(Math.abs(x)>Math.abs(y)?(x>0?'right':'left'):(y>0?'down':'up'));}
+pad.addEventListener('pointerdown',e=>{e.preventDefault();pad.setPointerCapture(e.pointerId);padAt(e);});
+pad.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch')padAt(e);});
+// Swipe on screen: direction stays held (like holding the joystick) until next swipe
+const sw=$('screenWrap');let sx=0,sy=0,swiping=false;
+sw.addEventListener('pointerdown',e=>{if(!mach)return;swiping=true;sx=e.clientX;sy=e.clientY;});
+sw.addEventListener('pointermove',e=>{if(!swiping)return;const dx=e.clientX-sx,dy=e.clientY-sy;if(Math.hypot(dx,dy)>18){setDir(Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'));sx=e.clientX;sy=e.clientY;}});
+sw.addEventListener('pointerup',()=>swiping=false);
+const KEYS={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'up',s:'down',a:'left',d:'right'};
+const held=new Set();
+addEventListener('keydown',e=>{const k=KEYS[e.key]||KEYS[e.key.toLowerCase()];
+  if(k){held.add(k);setDir(k);e.preventDefault();return;}
+  if(e.repeat)return;
+  if(e.key==='5'||e.key.toLowerCase()==='c'){coinFrames=8;initAudio();}
+  else if(e.key==='1'||e.key==='Enter'){start1=true;initAudio();}
+  else if(e.key==='2')start2=true;
+  else if(e.key.toLowerCase()==='p')$('pause').click();});
+addEventListener('keyup',e=>{const k=KEYS[e.key]||KEYS[e.key.toLowerCase()];
+  if(k){held.delete(k);if(held.size){setDir([...held].pop());}else{for(const d in dirs)dirs[d]=false;updPad();}}
+  if(e.key==='1'||e.key==='Enter')start1=false;if(e.key==='2')start2=false;});
+
+function updateInputs(){
+  const i=mach.inp;let in0=0xFF,in1=0xFF;
+  if(dirs.up)in0&=~1;if(dirs.left)in0&=~2;if(dirs.right)in0&=~4;if(dirs.down)in0&=~8;
+  if(coinFrames>0){in0&=~0x20;coinFrames--;}
+  if(start1||startFrames1>0){in1&=~0x20;if(startFrames1>0)startFrames1--;}
+  if(start2||startFrames2>0){in1&=~0x40;if(startFrames2>0)startFrames2--;}
+  i.in0=in0;i.in1=in1;
+}
+const FRAME=1000/60.606;let last=performance.now(),acc=0;
+function loop(t){
+  acc+=t-last;last=t;if(acc>200)acc=FRAME;
+  if(mach&&!paused){let n=0;while(acc>=FRAME&&n<4){updateInputs();mach.frame();acc-=FRAME;n++;}
+    const fb=mach.fb;for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x++)out32[ro+x]=fb[(223-x)*288+y];}
+    ctx.putImageData(img,0,0);}
+  else acc=0;
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&actx)actx.suspend&&actx.suspend();else if(actx)actx.resume&&actx.resume();});
+// ---- Persistent ROM storage (IndexedDB) ----
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('arcade-roms',1);r.onupgradeneeded=()=>r.result.createObjectStore('roms');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
+async function saveRoms(files){
+  try{const db=await idb();const tx=db.transaction('roms','readwrite');const st=tx.objectStore('roms');st.clear();
+    st.put(files.map(f=>({name:f.name,data:f.data})),'pool');await new Promise((r,j)=>{tx.oncomplete=r;tx.onerror=()=>j(tx.error);});
+    if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){console.warn('save failed',e);}
+}
+async function loadSaved(){
+  try{const db=await idb();return await new Promise((res)=>{const r=db.transaction('roms').objectStore('roms').get('pool');r.onsuccess=()=>res(r.result||null);r.onerror=()=>res(null);});}catch(e){return null;}
+}
+async function clearSaved(){try{const db=await idb();db.transaction('roms','readwrite').objectStore('roms').clear();}catch(e){}try{localStorage.removeItem('pacroms');}catch(e){}}
+$('forget').onclick=async()=>{await clearSaved();pool=[];mach=null;ctx.clearRect(0,0,224,288);
+  show('Saved ROMs removed. Load a ROM zip to play.');$('loadBtn2').textContent='Choose ROM file(s)';$('loadBtn2').onclick=()=>{initAudio();$('file').click();};};
+(async()=>{
+  let saved=await loadSaved();
+  if(!saved){try{const s=JSON.parse(localStorage.getItem('pacroms')||'null');if(s)saved=s.map(([n,b])=>({name:n,data:Uint8Array.from(atob(b),c=>c.charCodeAt(0))}));}catch(e){}}
+  if(saved&&saved.length){const set=identify(saved);
+    if(!set.missing.length){pool=saved;
+      show('<b class="ok">Your saved ROMs are loaded.</b>\nTap Play to start. (Use “Load ROM zip” at the top to swap them, or “Forget” to delete them.)');
+      $('loadBtn2').textContent='▶ Play';$('loadBtn2').onclick=()=>{initAudio();$('loadBtn2').onclick=()=>{initAudio();$('file').click();};tryStart();};}}
+})();
+const SW_FILE='pacman-emulator-sw.js';
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register(SW_FILE,{updateViaCache:'all'}).catch(()=>{});
+$('upd').onclick=async()=>{
+  if(!('serviceWorker' in navigator))return alert('Updates need the app to be opened from the web.');
+  const reg=await navigator.serviceWorker.ready;if(!reg.active)return;
+  $('upd').textContent='Checking…';
+  const ch=new MessageChannel();ch.port1.onmessage=e=>{const d=e.data||{};
+    if(d.changed){$('upd').textContent='Updated';setTimeout(()=>location.reload(),600);}
+    else{$('upd').textContent=d.failed?'Offline':'Up to date';setTimeout(()=>$('upd').textContent='Update',2000);}};
+  reg.active.postMessage({type:'check-updates'},[ch.port2]);
+};
+})();
+</script>
+</body>
+</html>
