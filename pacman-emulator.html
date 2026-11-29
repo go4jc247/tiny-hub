@@ -77,7 +77,7 @@ html,body{height:100%;overflow:hidden;background:#000 !important;color:#fff;font
 #msg b{color:#19e7e7;font-weight:400}.ok{color:#19e7c0}.bad{color:#ff6b6b}
 .cta{font-family:inherit;font-size:9px;letter-spacing:1px;padding:12px 18px;border-radius:8px;cursor:pointer;border:0;color:#04240f;background:#19e7c0}
 /* settings */
-#settings{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center}
+#settings{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center}
 #settings.show{display:flex}
 .set-box{background:#0c0c14;border:2px solid #19e7e7;border-radius:12px;padding:16px;width:240px;max-width:88vw;box-shadow:0 0 24px #000;display:flex;flex-direction:column;gap:9px}
 .set-title{font-size:11px;color:#19e7e7;text-align:center;letter-spacing:1px;margin-bottom:4px}
@@ -138,12 +138,14 @@ this phone, so you only do it once.</div>
   <button class="set-btn" id="sSound">SOUND: ON</button>
   <button class="set-btn cyan" id="sCrt">CRT: ON</button>
   <button class="set-btn cyan" id="sGap">TOP GAP: AUTO</button>
+  <div class="crt-lbl" style="margin:0"><span>TOP GAP</span><span id="gapVal"></span></div>
+  <input id="gapSlider" type="range" min="0" max="140" step="1" style="width:100%;accent-color:#19e7e7">
   <button class="set-btn cyan" id="sInfo">DEVICE INFO</button>
   <button class="set-btn cyan" id="sLoad">LOAD ROM ZIP</button>
   <button class="set-btn cyan" id="sReset">RESET GAME</button>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 7</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 8</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -532,22 +534,25 @@ function PacMachine(set){
 const $=id=>document.getElementById(id);
 // iPhone status bar gap. Inside launchers/iframes iOS reports a safe area of 0 even though the
 // page fills the whole screen under the status bar, so detect "full screen" ourselves.
+const EDGE_EXTRA=24;
 function fixTopGap(){
   const t=document.createElement('div');t.style.cssText='position:fixed;top:0;height:env(safe-area-inset-top,0px)';document.body.appendChild(t);
   const reported=t.getBoundingClientRect().height;t.remove();
   const ios=/iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1&&screen.width<500);
   const portrait=innerHeight>innerWidth,screenH=portrait?Math.max(screen.width,screen.height):Math.min(screen.width,screen.height);
   const fullScreen=innerHeight>=screenH-2;
-  const ddg=/Ddg\/|DuckDuckGo/i.test(navigator.userAgent);   // DuckDuckGo draws pages under the status bar but reports no safe area
-  const phoneGap=(screenH>=800?54:22)+'px';                   // notch / Dynamic Island phones vs older home-button phones
-  let gap='';
-  if(ios&&portrait&&reported<20&&(fullScreen||ddg))gap=phoneGap;
-  // Manual override from settings: auto / on / off (saved separately in each browser)
+  const ddg=/Ddg\/|DuckDuckGo/i.test(navigator.userAgent);   // DuckDuckGo draws under the status bar but reports no safe area
+  const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+  const bar=reported>=20?reported:(screenH>=800?47:20);         // status bar height
+  // Newer iOS also blurs a soft strip just BELOW the status bar, so leave extra room past it.
+  let gap=0;
+  if(ios&&portrait&&(standalone||fullScreen||ddg||reported>=20))gap=bar+EDGE_EXTRA;
+  else gap=reported;
   let mode='auto';try{mode=localStorage.getItem('pacemu-topgap')||'auto';}catch(e){}
-  if(mode==='on')gap=reported>=20?'env(safe-area-inset-top,0px)':phoneGap;
-  else if(mode==='off')gap='0px';
-  document.documentElement.style.setProperty('--top',gap||'env(safe-area-inset-top,0px)');
-  const b=document.getElementById('sGap');if(b)b.textContent='TOP GAP: '+mode.toUpperCase();
+  if(mode!=='auto'){const n=parseInt(mode,10);if(!isNaN(n))gap=n;}
+  document.documentElement.style.setProperty('--top',gap+'px');
+  const sl=document.getElementById('gapSlider');if(sl){sl.value=gap;document.getElementById('gapVal').textContent=gap+'px'+(mode==='auto'?' (AUTO)':'');}
+  const b=document.getElementById('sGap');if(b)b.textContent='TOP GAP: '+(mode==='auto'?'AUTO':'MANUAL');
 }
 fixTopGap();addEventListener('resize',fixTopGap);addEventListener('orientationchange',()=>setTimeout(fixTopGap,300));
 
@@ -653,8 +658,8 @@ tap('lifeBtn',freeLife);
 function toggleSettings(force){const s=$('settings');const on=force!==undefined?force:!s.classList.contains('show');s.classList.toggle('show',on);uiPaused=on;}
 tap('sndBtn',()=>toggleSettings(true));
 $('sClose').onclick=()=>toggleSettings(false);
-$('sGap').onclick=()=>{let m='auto';try{m=localStorage.getItem('pacemu-topgap')||'auto';}catch(e){}
-  m={auto:'on',on:'off',off:'auto'}[m];try{localStorage.setItem('pacemu-topgap',m);}catch(e){}fixTopGap();crtPat=null;};
+$('sGap').onclick=()=>{try{localStorage.setItem('pacemu-topgap','auto');}catch(e){}fixTopGap();crtPat=null;};
+$('gapSlider').oninput=e=>{try{localStorage.setItem('pacemu-topgap',String(e.target.value));}catch(err){}fixTopGap();crtPat=null;};
 $('sSound').onclick=()=>{muted=!muted;$('sSound').textContent='SOUND: '+(muted?'OFF':'ON');initAudio();};
 $('sLoad').onclick=()=>{toggleSettings(false);initAudio();$('file').click();};
 $('sReset').onclick=()=>{if(mach)mach.reset();toggleSettings(false);};
@@ -705,7 +710,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=7;
+const APP_VERSION=8;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
