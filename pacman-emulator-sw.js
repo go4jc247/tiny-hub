@@ -16,7 +16,7 @@ self.addEventListener('install', event => {
     const cache = await caches.open(CACHE);
     for (const url of ASSETS) {
       if (!(await cache.match(url))) {
-        try { await cache.add(new Request(url, { cache: 'reload' })); } catch (e) {}
+        try { const r = await fetch(new Request(url + '?v=' + Date.now(), { cache: 'no-store' })); if (r.ok) await cache.put(url, r); } catch (e) {}
       }
     }
     self.skipWaiting();
@@ -57,7 +57,10 @@ self.addEventListener('message', event => {
     let changed = 0, failed = 0;
     for (const url of ASSETS) {
       try {
-        const fresh = await fetch(new Request(url, { cache: 'no-store' }));
+        // Unique query string skips GitHub Pages' server cache (it can serve an old copy for ~10 min);
+        // the result is still stored under the plain file name.
+        const bust = url + (url.includes('?') ? '&' : '?') + 'v=' + Date.now();
+        const fresh = await fetch(new Request(bust, { cache: 'no-store' }));
         if (!fresh.ok) { failed++; continue; }
         const old = await cache.match(url);
         const [a, b] = await Promise.all([
