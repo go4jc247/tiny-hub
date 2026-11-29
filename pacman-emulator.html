@@ -92,6 +92,12 @@ html,body{height:100%;overflow:hidden;background:#000 !important;color:#fff;font
 .crt-on{display:block;width:100%;font-family:inherit;font-size:8px;padding:7px;margin-bottom:9px;background:#0c0c14;color:#7bff9b;border:1px solid #7bff9b;border-radius:5px}
 .crt-lbl{font-size:7px;color:#9ad;margin:8px 0 3px;display:flex;justify-content:space-between}
 .crt-panel input{width:100%;accent-color:#19e7e7}
+.info-panel{position:fixed;inset:0;z-index:220;background:rgba(0,0,0,.92);display:none;flex-direction:column;padding:calc(10px + var(--top)) 10px calc(10px + var(--bot))}
+.info-panel.show{display:flex}
+.info-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.info-head span{font-size:10px;color:#19e7e7;letter-spacing:1px}
+.info-head button{font-family:inherit;font-size:8px;border:none;border-radius:5px;padding:7px 9px;cursor:pointer}
+#infoText{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;font:11px/1.5 ui-monospace,Menlo,monospace;color:#cfd6e6;white-space:pre-wrap;user-select:text;-webkit-user-select:text;background:#05070e;border:1px solid #16386b;border-radius:8px;padding:10px}
 .set-note{font-size:6px;color:#888;line-height:1.8;text-align:center}
 </style>
 </head>
@@ -132,6 +138,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn" id="sSound">SOUND: ON</button>
   <button class="set-btn cyan" id="sCrt">CRT: ON</button>
   <button class="set-btn cyan" id="sGap">TOP GAP: AUTO</button>
+  <button class="set-btn cyan" id="sInfo">DEVICE INFO</button>
   <button class="set-btn cyan" id="sLoad">LOAD ROM ZIP</button>
   <button class="set-btn cyan" id="sReset">RESET GAME</button>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
@@ -146,6 +153,10 @@ this phone, so you only do it once.</div>
   <div class="crt-lbl"><span>LIGHT LINE</span><span id="crtLightVal"></span></div><input id="crtLight" type="range" min="0" max="15" step="1">
   <div class="crt-lbl"><span>CYCLE</span><span id="crtCycleVal"></span></div><input id="crtCycle" type="range" min="10" max="80" step="1">
   <div class="crt-lbl"><span>WIDTH</span><span id="crtWidthVal"></span></div><input id="crtWidth" type="range" min="1" max="8" step="1">
+</div>
+<div class="info-panel" id="infoPanel">
+  <div class="info-head"><span>DEVICE INFO</span><div><button id="infoCopy" style="background:#19e7c0;color:#04240f">COPY</button> <button id="infoRefresh" style="background:#1b2230;color:#cfd6e6">REFRESH</button> <button id="infoClose" style="background:#19e7e7;color:#000">CLOSE</button></div></div>
+  <div id="infoText"></div>
 </div>
 <input type="file" id="file" multiple hidden>
 <script>
@@ -602,7 +613,7 @@ function setDir(d){
   joyEl.style.setProperty('--tx',v[0]*THROW+'px');joyEl.style.setProperty('--ty',v[1]*THROW+'px');
   for(const k in arrows)arrows[k].classList.toggle('lit',k===d);
 }
-function isUI(t){return t&&t.closest&&(t.closest('button')||t.closest('#settings')||t.closest('#crtPanel')||t.closest('#overlay:not(.hidden)'));}
+function isUI(t){return t&&t.closest&&(t.closest('button')||t.closest('#infoPanel')||t.closest('#settings')||t.closest('#crtPanel')||t.closest('#overlay:not(.hidden)'));}
 let sw=null;const DEAD=10;
 document.addEventListener('pointerdown',e=>{if(isUI(e.target))return;initAudio();sw={x:e.clientX,y:e.clientY,id:e.pointerId};});
 document.addEventListener('pointermove',e=>{if(!sw||e.pointerId!==sw.id)return;const dx=e.clientX-sw.x,dy=e.clientY-sw.y;
@@ -691,6 +702,70 @@ $('crtCycle').oninput=e=>{CRT_PERIOD_SEC=e.target.value/10;crtRefresh();};
 $('crtWidth').oninput=e=>{CRT_WAVELEN_CSS=+e.target.value;crtBuildPattern();crtRefresh();};
 addEventListener('resize',()=>{crtPat=null;});
 crtRefresh();
+
+
+// ---------- device info (for comparing how each installed copy is running) ----------
+const APP_VERSION=7;
+function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
+async function gatherInfo(){
+  const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
+  const mm=q=>{try{return matchMedia(q).matches;}catch(e){return '?';}};
+  L.push('PAC-MAN EMULATOR - VERSION '+APP_VERSION);add('Time',new Date().toLocaleString());
+  sec('HOW IT IS RUNNING');
+  add('navigator.standalone',String(navigator.standalone));
+  ['standalone','fullscreen','minimal-ui','browser'].forEach(m=>add('display-mode '+m,mm('(display-mode: '+m+')')));
+  let framed;try{framed=window.top!==window.self;}catch(e){framed='yes (cross-origin)';}add('Inside an iframe',String(framed));
+  add('Page URL',location.href);add('Referrer',document.referrer||'(none)');
+  add('History length',history.length);
+  sec('BROWSER');
+  add('User agent',navigator.userAgent);
+  const ua=navigator.userAgent;
+  add('Looks like',/Ddg\//.test(ua)?'DuckDuckGo':/CriOS/.test(ua)?'Chrome iOS':/FxiOS/.test(ua)?'Firefox iOS':/EdgiOS/.test(ua)?'Edge iOS':/Version\/[\d.]+.*Safari/.test(ua)?'Safari':/Safari/.test(ua)?'WebKit (no Version token: home-screen app or in-app browser)':'other');
+  add('Platform',navigator.platform);add('Vendor',navigator.vendor);add('Touch points',navigator.maxTouchPoints);
+  add('Language',navigator.language);add('Online',navigator.onLine);add('Cookies enabled',navigator.cookieEnabled);
+  sec('SCREEN & WINDOW (CSS px)');
+  add('screen.width x height',screen.width+' x '+screen.height);
+  add('screen.avail w x h',screen.availWidth+' x '+screen.availHeight);
+  add('window.inner w x h',innerWidth+' x '+innerHeight);
+  add('window.outer w x h',outerWidth+' x '+outerHeight);
+  add('documentElement client',document.documentElement.clientWidth+' x '+document.documentElement.clientHeight);
+  if(window.visualViewport){const v=visualViewport;add('visualViewport',v.width.toFixed(1)+' x '+v.height.toFixed(1)+' offset '+v.offsetLeft+','+v.offsetTop+' scale '+v.scale);}
+  add('devicePixelRatio',devicePixelRatio);
+  add('Orientation',(screen.orientation&&screen.orientation.type)||(window.orientation!==undefined?window.orientation+'deg':'?'));
+  ['100vh','100svh','100lvh','100dvh'].forEach(u=>add(u,measure('height:'+u).height.toFixed(1)));
+  add('Height under status bar?',(innerHeight>=Math.max(screen.width,screen.height)-2)?'page fills whole screen':'page is shorter than screen by '+(Math.max(screen.width,screen.height)-innerHeight)+'px');
+  sec('SAFE AREA (notch / status bar)');
+  ['top','right','bottom','left'].forEach(s=>add('safe-area-inset-'+s,measure('height:env(safe-area-inset-'+s+',0px)').height.toFixed(1)+'px'));
+  let gm='auto';try{gm=localStorage.getItem('pacemu-topgap')||'auto';}catch(e){}
+  add('TOP GAP setting',gm);
+  add('Gap in use (--top)',getComputedStyle(document.documentElement).getPropertyValue('--top').trim()||'(none)');
+  add('Game screen top at',cv.getBoundingClientRect().top.toFixed(1)+'px');
+  add('Game screen size',cv.getBoundingClientRect().width.toFixed(1)+' x '+cv.getBoundingClientRect().height.toFixed(1));
+  const tc=document.querySelector('meta[name=theme-color]');add('theme-color',tc?tc.content:'(none)');
+  const sb=document.querySelector('meta[name=apple-mobile-web-app-status-bar-style]');add('status-bar-style',sb?sb.content:'(none)');
+  add('Prefers dark',mm('(prefers-color-scheme: dark)'));add('Reduced motion',mm('(prefers-reduced-motion: reduce)'));
+  sec('APP / OFFLINE');
+  add('Service worker support','serviceWorker' in navigator);
+  if('serviceWorker' in navigator){const c=navigator.serviceWorker.controller;add('Controlled by worker',c?c.scriptURL:'no');
+    try{const regs=await navigator.serviceWorker.getRegistrations();add('Worker registrations',regs.length+' '+regs.map(r=>r.scope).join(', '));}catch(e){add('Worker registrations','error '+e.message);}}
+  try{const ks=await caches.keys();add('Caches',ks.join(', ')||'(none)');for(const k of ks){const c=await caches.open(k);const r=await c.keys();add('  '+k,r.map(x=>x.url.split('/').pop()).join(', '));}}catch(e){add('Caches','unavailable');}
+  const mf=document.querySelector('link[rel=manifest]');add('Manifest',mf?mf.href:'(none)');
+  sec('STORAGE');
+  try{add('Storage persisted',navigator.storage&&navigator.storage.persisted?await navigator.storage.persisted():'n/a');}catch(e){add('Storage persisted','error');}
+  try{if(navigator.storage&&navigator.storage.estimate){const e=await navigator.storage.estimate();add('Storage used / quota',(e.usage/1024).toFixed(0)+' KB / '+(e.quota/1048576).toFixed(0)+' MB');}}catch(e){}
+  try{const s=await loadSaved();add('Saved ROM files',s?s.length+' ('+s.map(f=>f.name.split('/').pop()).join(', ')+')':'none');}catch(e){add('Saved ROM files','error');}
+  let ls='?';try{localStorage.setItem('_t','1');localStorage.removeItem('_t');ls='works';}catch(e){ls='blocked';}add('localStorage',ls);
+  add('ROM loaded now',mach?'yes':'no');
+  sec('AUDIO');
+  add('AudioContext',actx?actx.state+' @ '+actx.sampleRate+'Hz':'not started yet');add('Muted',muted);
+  return L.join('\n');
+}
+async function showInfo(){$('infoText').textContent='Gathering...';$('settings').classList.remove('show');$('infoPanel').classList.add('show');uiPaused=true;$('infoText').textContent=await gatherInfo();}
+$('sInfo').onclick=showInfo;$('infoRefresh').onclick=showInfo;
+$('infoClose').onclick=()=>{$('infoPanel').classList.remove('show');uiPaused=false;};
+$('infoCopy').onclick=async()=>{const t=$('infoText').textContent;let ok=false;
+  try{await navigator.clipboard.writeText(t);ok=true;}catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();try{ok=document.execCommand('copy');}catch(e2){}ta.remove();}
+  $('infoCopy').textContent=ok?'COPIED':'SELECT & COPY';setTimeout(()=>$('infoCopy').textContent='COPY',1500);};
 
 // ---------- main loop ----------
 function updateInputs(){
