@@ -131,11 +131,12 @@ this phone, so you only do it once.</div>
   <div class="set-title">SETTINGS</div>
   <button class="set-btn" id="sSound">SOUND: ON</button>
   <button class="set-btn cyan" id="sCrt">CRT: ON</button>
+  <button class="set-btn cyan" id="sGap">TOP GAP: AUTO</button>
   <button class="set-btn cyan" id="sLoad">LOAD ROM ZIP</button>
   <button class="set-btn cyan" id="sReset">RESET GAME</button>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 6</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 7</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -526,9 +527,16 @@ function fixTopGap(){
   const ios=/iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1&&screen.width<500);
   const portrait=innerHeight>innerWidth,screenH=portrait?Math.max(screen.width,screen.height):Math.min(screen.width,screen.height);
   const fullScreen=innerHeight>=screenH-2;
+  const ddg=/Ddg\/|DuckDuckGo/i.test(navigator.userAgent);   // DuckDuckGo draws pages under the status bar but reports no safe area
+  const phoneGap=(screenH>=800?54:22)+'px';                   // notch / Dynamic Island phones vs older home-button phones
   let gap='';
-  if(ios&&portrait&&reported<20&&fullScreen)gap=(screenH>=800?54:22)+'px';   // notch / Dynamic Island phones vs older home-button phones
+  if(ios&&portrait&&reported<20&&(fullScreen||ddg))gap=phoneGap;
+  // Manual override from settings: auto / on / off (saved separately in each browser)
+  let mode='auto';try{mode=localStorage.getItem('pacemu-topgap')||'auto';}catch(e){}
+  if(mode==='on')gap=reported>=20?'env(safe-area-inset-top,0px)':phoneGap;
+  else if(mode==='off')gap='0px';
   document.documentElement.style.setProperty('--top',gap||'env(safe-area-inset-top,0px)');
+  const b=document.getElementById('sGap');if(b)b.textContent='TOP GAP: '+mode.toUpperCase();
 }
 fixTopGap();addEventListener('resize',fixTopGap);addEventListener('orientationchange',()=>setTimeout(fixTopGap,300));
 
@@ -634,6 +642,8 @@ tap('lifeBtn',freeLife);
 function toggleSettings(force){const s=$('settings');const on=force!==undefined?force:!s.classList.contains('show');s.classList.toggle('show',on);uiPaused=on;}
 tap('sndBtn',()=>toggleSettings(true));
 $('sClose').onclick=()=>toggleSettings(false);
+$('sGap').onclick=()=>{let m='auto';try{m=localStorage.getItem('pacemu-topgap')||'auto';}catch(e){}
+  m={auto:'on',on:'off',off:'auto'}[m];try{localStorage.setItem('pacemu-topgap',m);}catch(e){}fixTopGap();crtPat=null;};
 $('sSound').onclick=()=>{muted=!muted;$('sSound').textContent='SOUND: '+(muted?'OFF':'ON');initAudio();};
 $('sLoad').onclick=()=>{toggleSettings(false);initAudio();$('file').click();};
 $('sReset').onclick=()=>{if(mach)mach.reset();toggleSettings(false);};
