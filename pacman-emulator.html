@@ -518,11 +518,19 @@ function PacMachine(set){
 
 (function(){
 const $=id=>document.getElementById(id);
-// iPhone status bar gap: if running full-screen but the browser reports no safe area, reserve one
-(function(){const t=document.createElement('div');t.style.cssText='position:fixed;top:0;height:env(safe-area-inset-top,0px)';document.body.appendChild(t);
+// iPhone status bar gap. Inside launchers/iframes iOS reports a safe area of 0 even though the
+// page fills the whole screen under the status bar, so detect "full screen" ourselves.
+function fixTopGap(){
+  const t=document.createElement('div');t.style.cssText='position:fixed;top:0;height:env(safe-area-inset-top,0px)';document.body.appendChild(t);
   const reported=t.getBoundingClientRect().height;t.remove();
-  const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
-  if(standalone&&reported<20&&/iPhone/.test(navigator.userAgent))document.documentElement.style.setProperty('--top','50px');})();
+  const ios=/iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1&&screen.width<500);
+  const portrait=innerHeight>innerWidth,screenH=portrait?Math.max(screen.width,screen.height):Math.min(screen.width,screen.height);
+  const fullScreen=innerHeight>=screenH-2;
+  let gap='';
+  if(ios&&portrait&&reported<20&&fullScreen)gap=(screenH>=800?54:22)+'px';   // notch / Dynamic Island phones vs older home-button phones
+  document.documentElement.style.setProperty('--top',gap||'env(safe-area-inset-top,0px)');
+}
+fixTopGap();addEventListener('resize',fixTopGap);addEventListener('orientationchange',()=>setTimeout(fixTopGap,300));
 
 const cv=$('game'),ctx=cv.getContext('2d'),img=ctx.createImageData(224,288),out32=new Uint32Array(img.data.buffer);
 let pool=[],mach=null,uiPaused=false,muted=false,actx=null;
