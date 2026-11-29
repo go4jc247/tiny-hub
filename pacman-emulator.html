@@ -102,6 +102,18 @@ html,body{height:100%;overflow:hidden;background:#000 !important;color:#fff;font
 .info-head span{font-size:10px;color:#19e7e7;letter-spacing:1px}
 .info-head button{font-family:inherit;font-size:8px;border:none;border-radius:5px;padding:7px 9px;cursor:pointer}
 #infoText{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;font:11px/1.5 ui-monospace,Menlo,monospace;color:#cfd6e6;white-space:pre-wrap;user-select:text;-webkit-user-select:text;background:#05070e;border:1px solid #16386b;border-radius:8px;padding:10px}
+.lvl-modal{position:fixed;inset:0;z-index:230;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.72)}
+.lvl-modal.show{display:flex}
+.lvl-box{width:min(86vw,300px);background:#05070e;border:2px solid #19e7e7;border-radius:12px;padding:18px 16px 16px;text-align:center;box-shadow:0 0 22px rgba(25,231,231,.45)}
+.lvl-title{color:#ffd83a;font-size:12px;letter-spacing:1px}
+.lvl-sub{color:#7fdfff;font-size:7px;margin-top:8px}
+.lvl-row{display:flex;align-items:center;justify-content:center;gap:14px;margin:16px 0 6px}
+.lvl-step{width:46px;height:46px;border:2px solid #19e7e7;background:#04060c;color:#19e7e7;border-radius:10px;font-family:inherit;font-size:18px;cursor:pointer;touch-action:none}
+.lvl-val{min-width:70px;color:#fff;font-size:24px}
+.lvl-quick{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0 4px}
+.lvl-chip{padding:7px 9px;border:1px solid #2a6bbf;background:#091327;color:#9fd0ff;border-radius:7px;font-family:inherit;font-size:9px;cursor:pointer}
+.lvl-actions{display:flex;gap:10px;margin-top:16px}
+.lvl-actions button{flex:1;padding:11px 0;border-radius:9px;font-family:inherit;font-size:10px;cursor:pointer;border:2px solid}
 .set-note{font-size:6px;color:#888;line-height:1.8;text-align:center}
 </style>
 </head>
@@ -158,7 +170,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sReset">RESET GAME</button>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 13</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 14</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -173,6 +185,12 @@ this phone, so you only do it once.</div>
   <div class="info-head"><span>DEVICE INFO</span><div><button id="infoCopy" style="background:#19e7c0;color:#04240f">COPY</button> <button id="infoRefresh" style="background:#1b2230;color:#cfd6e6">REFRESH</button> <button id="infoClose" style="background:#19e7e7;color:#000">CLOSE</button></div></div>
   <div id="infoText"></div>
 </div>
+<div class="lvl-modal" id="lvlModal"><div class="lvl-box">
+  <div class="lvl-title">GO TO LEVEL</div><div class="lvl-sub" id="lvlSub"></div>
+  <div class="lvl-row"><button class="lvl-step" id="lvlMinus">&minus;</button><div class="lvl-val" id="lvlVal">1</div><button class="lvl-step" id="lvlPlus">+</button></div>
+  <div class="lvl-quick" id="lvlQuick"></div>
+  <div class="lvl-actions"><button id="lvlCancel" style="background:#1a0608;border-color:#ff3038;color:#ff6b6b">CANCEL</button><button id="lvlGo" style="background:#19e7e7;border-color:#19e7e7;color:#022">GO</button></div>
+</div></div>
 <input type="file" id="file" multiple hidden>
 <script>
 // Compact Z80 CPU core
@@ -630,7 +648,7 @@ function setDir(d){
   joyEl.style.setProperty('--tx',v[0]*THROW+'px');joyEl.style.setProperty('--ty',v[1]*THROW+'px');
   for(const k in arrows)arrows[k].classList.toggle('lit',k===d);
 }
-function isUI(t){return t&&t.closest&&(t.closest('button')||t.closest('#infoPanel')||t.closest('#settings')||t.closest('#crtPanel')||t.closest('#overlay:not(.hidden)'));}
+function isUI(t){return t&&t.closest&&(t.closest('button')||t.closest('#lvlModal')||t.closest('#infoPanel')||t.closest('#settings')||t.closest('#crtPanel')||t.closest('#overlay:not(.hidden)'));}
 let sw=null;const DEAD=10;
 document.addEventListener('pointerdown',e=>{if(isUI(e.target))return;initAudio();sw={x:e.clientX,y:e.clientY,id:e.pointerId};});
 document.addEventListener('pointermove',e=>{if(!sw||e.pointerId!==sw.id)return;const dx=e.clientX-sw.x,dy=e.clientY-sw.y;
@@ -722,7 +740,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=13;
+const APP_VERSION=14;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -821,7 +839,29 @@ $('sDiff').onclick=()=>{opts.hard=!opts.hard;saveOpts();refreshOpts();};
 refreshOpts();
 // Skip level = the board's "rack test" switch (IN0 bit 4), pulsed briefly during play
 let rackFrames=0;
-tap('skipBtn',()=>{if(!mach)return;pop($('skipBtn'));if(mach.ram[0xE00]!==3){fx('skipFx','START A GAME');return;}rackFrames=3;fx('skipFx','NEXT LEVEL');});
+// Tap = next level. Long press = pick a level: set the level counter (4E13, 0 = level 1) to one
+// before the target, then pulse rack test so the game finishes the board and advances into it.
+function inGame(){if(!mach)return false;if(mach.ram[0xE00]!==3){fx('skipFx','START A GAME');return false;}return true;}
+function nextLevel(){if(!inGame())return;rackFrames=3;fx('skipFx','NEXT LEVEL');}
+function goToLevel(n){if(!inGame())return;n=Math.max(1,Math.min(256,n|0));mach.ram[0xE13]=(n-2)&255;rackFrames=3;fx('skipFx','LEVEL '+n);}
+let lvlPick=1;
+function lvlShow(){$('lvlVal').textContent=lvlPick;}
+function openLevelPicker(){if(!inGame())return;const cur=mach.ram[0xE13]+1;lvlPick=Math.min(256,cur+1);
+  $('lvlSub').textContent='NOW ON LEVEL '+cur;
+  $('lvlQuick').innerHTML='';[1,5,10,21,50,100,255,256].forEach(v=>{const b=document.createElement('button');b.className='lvl-chip';b.textContent=v===256?'256 (SPLIT)':v;b.onclick=()=>{lvlPick=v;lvlShow();};$('lvlQuick').appendChild(b);});
+  lvlShow();$('lvlModal').classList.add('show');uiPaused=true;}
+function closeLevelPicker(){$('lvlModal').classList.remove('show');uiPaused=false;}
+function stepper(id,d){let t1=null,t2=null;const el=$(id);
+  const go=()=>{lvlPick=Math.max(1,Math.min(256,lvlPick+d));lvlShow();};
+  el.addEventListener('pointerdown',e=>{e.preventDefault();go();t1=setTimeout(()=>{t2=setInterval(go,70);},400);});
+  const stop=()=>{clearTimeout(t1);clearInterval(t2);};['pointerup','pointerleave','pointercancel'].forEach(ev=>el.addEventListener(ev,stop));}
+stepper('lvlMinus',-1);stepper('lvlPlus',1);
+$('lvlCancel').onclick=closeLevelPicker;
+$('lvlGo').onclick=()=>{closeLevelPicker();goToLevel(lvlPick);};
+(function(){const el=$('skipBtn');let timer=null,long=false;
+  el.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();initAudio();pop(el);long=false;timer=setTimeout(()=>{long=true;openLevelPicker();},600);});
+  const up=e=>{if(timer){clearTimeout(timer);timer=null;if(!long&&e.type==='pointerup')nextLevel();}};
+  el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);el.addEventListener('contextmenu',e=>e.preventDefault());})();
 
 // ---------- main loop ----------
 function updateInputs(){
