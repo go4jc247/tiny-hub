@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="manifest" href="pacman-emulator.webmanifest">
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
@@ -18,9 +18,12 @@
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 html,body{height:100%;overflow:hidden;background:#000 !important;color:#fff;font-family:'Press Start 2P',monospace;touch-action:none;overscroll-behavior:none}
 :root{--top:env(safe-area-inset-top,0px);--bot:env(safe-area-inset-bottom,0px)}
-.cabinet{display:flex;flex-direction:column;height:100dvh;width:100vw;background:#000;overflow:hidden;padding-top:var(--top)}
+.cabinet{display:flex;flex-direction:column;height:100dvh;width:100vw;background:#000;overflow:hidden;padding-top:calc(var(--top) + 12px)}
+/* iOS 26+ draws a blur over the top of home-screen web apps unless a FIXED, full-width, opaque element
+   sits at the very top (WebKit then paints the status bar that colour instead of blurring). */
+#topcap{position:fixed;top:0;left:0;right:0;height:calc(var(--top) + 12px);background-color:#000;z-index:100}
 .screen{flex:0 0 auto;display:flex;justify-content:center;align-items:flex-start;background:#000}
-.screenwrap{position:relative;width:min(100vw,calc((100dvh - 220px - var(--top) - var(--bot)) * 224 / 288))}
+.screenwrap{position:relative;width:min(100vw,calc((100dvh - 232px - var(--top) - var(--bot)) * 224 / 288))}
 #crt{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;background:transparent;image-rendering:auto}
 #game{display:block;width:100%;height:auto;background:#000;image-rendering:pixelated;image-rendering:crisp-edges}
 .deck{flex:1 1 auto;min-height:200px;position:relative;display:flex;align-items:center;justify-content:space-evenly;gap:10px;
@@ -102,6 +105,7 @@ html,body{height:100%;overflow:hidden;background:#000 !important;color:#fff;font
 </style>
 </head>
 <body>
+<div id="topcap"></div>
 <div class="cabinet">
   <div class="screen"><div class="screenwrap">
     <canvas id="game" width="224" height="288"></canvas><canvas id="crt"></canvas>
@@ -145,7 +149,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sReset">RESET GAME</button>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 9</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 10</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -704,7 +708,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=9;
+const APP_VERSION=10;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
