@@ -175,7 +175,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sReset">RESET GAME</button>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 16</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 17</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -201,6 +201,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn" id="aiOn">AI PLAY: OFF</button>
   <button class="set-btn cyan" id="aiHunt">AFTER SOLVING: PLAY IT</button>
   <button class="set-btn cyan" id="aiWatch">SHOW SEARCH: ON</button>
+  <div class="ai-row"><button class="set-btn" id="aiProve">PROVE IT</button><button class="set-btn" id="aiDemo">PERFECT DEMO</button></div>
   <div class="ai-stat" id="aiStat"></div>
   <div class="ai-row"><button class="set-btn cyan" id="aiExport">EXPORT</button><button class="set-btn cyan" id="aiImport">IMPORT</button></div>
   <button class="set-btn red" id="aiClear">CLEAR SAVED SOLUTIONS</button>
@@ -927,7 +928,14 @@ function PacAI(m,opt){
     for(let i=0;i<t.tape.length+600;i++){const j=i<t.tape.length?t.tape[i]:NONE;m.inp.in0=j===NONE?0xFF:(0xFF&~DIRS[j].bit);m.frame(true);V.frame++;
       const c=check(false);if(c){res={ok:c==='SOLVED'&&V.frame===t.frames,reason:c,frames:V.frame,score:score()-rootScore};break;}}
     m.load(save);V=saveV;return res||{ok:false,reason:'did not finish'};}
-  return {__tape:()=>tape.slice(0,V.frame),start,stepSearch,findFaster,verify,restart,
+  // play a tape forward from the current moment (must be right after start()), keeping the game state,
+  // judged by the same rule checks the search uses. Only joystick bits are fed to the machine.
+  function runTape(t){
+    for(let i=0;i<t.length+600;i++){const j=i<t.length?t[i]:NONE;m.inp.in0=j===NONE?0xFF:(0xFF&~DIRS[j].bit);m.frame(true);V.frame++;
+      const c=check(false);
+      if(c)return {ok:c==='SOLVED',reason:c,frames:V.frame,score:score()-rootScore,pills:V.pillsEaten,fruits:V.fruitsEaten,fruitsSeen:V.fruitsSpawned,lives:r[0xE14]};}
+    return {ok:false,reason:'did not finish the level',frames:V.frame};}
+  return {runTape,__tape:()=>tape.slice(0,V.frame),start,stepSearch,findFaster,verify,restart,
     get active(){return active;},get status(){return status;},get solved(){return solved;},get bank(){return bank;},
     get rootSnap(){return rootSnap;},get attempts(){return attempts;},stats,P,
     gotoRoot(){restoreSnap(rootSnap);},
@@ -1120,7 +1128,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=16;
+const APP_VERSION=17;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -1286,8 +1294,30 @@ let m=null,ai=null,run=false,lead=false,lastP=0,lastF=0,hunt=0,huntEnd=0,sentBes
 onmessage=e=>{const d=e.data;
   if(d.cmd==='start'){m=PacMachine(d.set);m.load(d.snap);let s=(d.seed>>>0)||1;const rnd=()=>{s=(s*1103515245+12345)&0x7fffffff;return s/0x80000000;};
     ai=PacAIlib.PacAI(m,{random:rnd});ai.start();lead=d.lead;hunt=d.hunt||0;run=true;loop();}
+  else if(d.cmd==='prove'){prove(d);}
   else if(d.cmd==='stop'){run=false;}
   else if(d.cmd==='lead'){lead=d.lead;}};
+// PROVE IT: power on a brand-new machine from the ROM (no patches), coin + 1P start, then at every
+// level start feed ONLY the saved joystick inputs; the game's own RAM says whether it cleared, died,
+// ate every ghost and fruit. Levels chain, so each one starts wherever the real previous one ended.
+function prove(d){
+  const pm=PacMachine(d.set);pm.inp.dsw=d.dsw;let f=0;
+  const step=(a,b)=>{pm.inp.in0=a==null?0xFF:a;pm.inp.in1=b==null?0xFF:b;pm.frame(true);f++;};
+  const playing=()=>pm.ram[0xE00]===3&&pm.ram[0xE04]===3;
+  while(pm.ram[0xE00]!==1&&f<5000)step();for(let i=0;i<120;i++)step();
+  let g=0;while(pm.ram[0xE00]!==3&&g++<50){if(pm.ram[0xE00]===1&&pm.ram[0xE6E]===0){for(let i=0;i<6;i++)step(0xDF);}else if(pm.ram[0xE00]===2){for(let i=0;i<6;i++)step(0xFF,0xDF);}for(let i=0;i<60;i++)step();}
+  const out=[];let total=0;
+  for(let lv=0;lv<Math.min(255,d.maxLevels);lv++){
+    let w=0;while(!(playing()&&pm.ram[0xE0E]===0&&pm.ram[0xDA5]===0)&&w<20000){step();w++;}
+    if(w>=20000){out.push({lv,stop:'level never started'});break;}
+    const key=d.prefix+(lv>=20?'21+':String(lv+1));const e=d.lib[key];
+    if(!e){out.push({lv,stop:'no saved solution'});break;}
+    const livesBefore=pm.ram[0xE14];const ai=PacAIlib.PacAI(pm);ai.start();
+    const r=ai.runTape(PacAIlib.tapeDecode(e.t));
+    r.lv=lv;r.livesBefore=livesBefore;r.savedFrames=e.f;r.savedScore=e.s;r.exact=r.frames===e.f&&r.score===e.s;out.push(r);
+    postMessage({type:'proof',partial:true,out});
+    if(!r.ok)break;}
+  postMessage({type:'proof',out});}
 function loop(){
   if(!run)return;const t0=performance.now();
   while(ai.active&&performance.now()-t0<60){for(let i=0;i<300&&ai.active;i++)ai.stepSearch();}
@@ -1310,7 +1340,9 @@ function aiBegin(){
   AI.lastLevelStart=AI.rootLevel;
   const saved=!AI.partial&&aiLib[AI.key];
   if(saved){AI.tape=PL.tapeDecode(saved.t);AI.ti=0;AI.phase='lib';AI.note='SAVED LINE';return;}
+  if(AI.demo){aiDemoEnd('DEMO OVER — LEVEL '+(AI.rootLevel+1)+' IS NOT SOLVED YET. YOUR TURN!');return;}
   aiStartSearch();}
+function aiDemoEnd(msg){AI.demo=false;AI.on=false;AI.phase='off';$('aiOn').textContent='AI PLAY: OFF';aiBanner(msg);setTimeout(()=>{if(!AI.on)aiBanner('');},5000);}
 function aiStartSearch(){
   if(!window.Worker){AI.phase='wait';aiBanner('AI NEEDS WEB WORKERS');return;}
   aiKillWorkers();AI.phase='search';AI.startT=performance.now();AI.prog={};AI.best=null;AI.solvedMsg='';
@@ -1341,11 +1373,13 @@ function aiFrame(){
   if(!AI.on||!mach)return false;
   const r=mach.ram;
   if(AI.phase==='wait'){
+    if(AI.demo)mach.inp.in0|=0x0F;
     if(r[0xE00]!==3){ if((r[0xE00]===1||r[0xE00]===2)&&coinFrames===0&&s1Frames===0&&(!AI.credT||performance.now()-AI.credT>1500)){AI.credT=performance.now();if(r[0xE00]===2)s1Frames=8;else if(r[0xE6E]===0)coinFrames=8;} return false;}   // attract: coin; credit screen: 1P start
     if(aiPlaying()&&(r[0xE0E]===0||AI.lastLevelStart<0||aiLevel()!==AI.lastLevelStart)){aiBegin();return aiFrame();}   // same frame: the line starts exactly at the root
     return false;}
   if(AI.phase==='lib'||AI.phase==='replay'){
     if(r[0xDA5]!==0||r[0xE14]<AI.lives){ // the line failed (saved line from another version / timing): search instead
+      if(AI.phase==='lib'&&AI.demo){aiDemoEnd('DEMO: SAVED LINE FAILED ON LEVEL '+(AI.rootLevel+1));return false;}
       if(AI.phase==='lib'){delete aiLib[AI.key];aiLibSave();mach.load(AI.root);aiStartSearch();return true;}
       AI.phase='wait';return false;}
     if(AI.ti<AI.tape.length){const d=AI.tape[AI.ti++];mach.inp.in0=d===255?0xFF:(0xFF&~[4,8,2,1][d]);return true;}
@@ -1362,16 +1396,16 @@ function aiTick(){ // banner + status, once per screen refresh
     if(AI.best)t+='\nSOLVED ('+(AI.best.frames/60).toFixed(1)+'S) — HUNTING FASTER '+Math.max(0,Math.ceil((AI.huntEnd-performance.now())/1000))+'S';
     aiBanner(t);
     if(AI.best&&AI.hunt&&AI.huntEnd&&performance.now()>AI.huntEnd)aiAccept();
-  } else if(AI.phase==='lib')aiBanner('AI ▸ LEVEL '+(AI.rootLevel+1)+' — PLAYING SAVED SOLUTION');
+  } else if(AI.phase==='lib')aiBanner(AI.demo?'PERFECT DEMO ▸ LEVEL '+(AI.rootLevel+1)+' · REAL GAME, SAVED JOYSTICK INPUT ONLY':'AI ▸ LEVEL '+(AI.rootLevel+1)+' — PLAYING SAVED SOLUTION');
   else if(AI.phase==='replay')aiBanner('AI ▸ '+AI.solvedMsg);
-  else if(AI.phase==='wait')aiBanner('AI ▸ WAITING FOR THE NEXT LEVEL');
+  else if(AI.phase==='wait')aiBanner(AI.demo?'PERFECT DEMO ▸ STARTING…':'AI ▸ WAITING FOR THE NEXT LEVEL');
 }
 window.__pacdbg=()=>({phase:AI.phase,on:AI.on,e00:mach&&mach.ram[0xE00],e04:mach&&mach.ram[0xE04],cred:mach&&mach.ram[0xE6E],coinFrames,s1Frames,paused:uiPaused});
 function aiSetOn(on){
   AI.on=on;
   if(on){if(opts.god){opts.god=false;saveOpts();refreshOpts();updateGod();}
     AI.phase='wait';AI.lastLevelStart=aiPlaying()?-2:-1;}
-  else{AIstop('off');AI.phase='off';aiBanner('');}
+  else{AIstop('off');AI.phase='off';AI.demo=false;aiBanner('');}
   $('aiOn').textContent='AI PLAY: '+(on?'ON':'OFF');$('aiOn').style.color=on?'#7bff9b':'';$('aiOn').style.borderColor=on?'#7bff9b':'';
   aiRefreshStat();}
 function aiRefreshStat(){
@@ -1391,6 +1425,33 @@ $('aiExport').onclick=()=>{const blob=new Blob([JSON.stringify({format:'pacemu-a
 $('aiImport').onclick=()=>$('aiFile').click();
 $('aiFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const j=JSON.parse(await f.text());const lib=j.lib||j;let n=0;for(const k in lib){const v=lib[k];if(v&&typeof v.t==='string'&&v.f>0&&(!aiLib[k]||v.f<aiLib[k].f)){aiLib[k]=v;n++;}}aiLibSave();aiRefreshStat();$('aiStat').textContent+='\nIMPORTED '+n;}catch(err){$('aiStat').textContent+='\nIMPORT FAILED';}};
+function aiProveText(out,partial){
+  let t='PROOF — FRESH POWER-ON, ONLY JOYSTICK INPUT:\n';
+  for(const r of out){
+    if(r.stop){t+='LEVEL '+(r.lv+1)+': '+(r.stop==='no saved solution'?'NOT SOLVED YET (END)':r.stop.toUpperCase())+'\n';continue;}
+    if(r.ok)t+='LEVEL '+(r.lv+1)+': CLEARED '+(r.frames/60).toFixed(1)+'S · +'+r.score+' PTS · PILLS '+r.pills+' (4/4 GHOSTS EACH) · FRUIT '+r.fruits+'/'+r.fruitsSeen+' · NO DEATHS'+(r.exact?' · EXACT MATCH':' · (FRAMES/SCORE DIFFER FROM SEARCH)')+'\n';
+    else t+='LEVEL '+(r.lv+1)+': FAILED — '+r.reason.toUpperCase()+' AT '+(r.frames/60).toFixed(1)+'S\n';}
+  if(partial)t+='…RUNNING';
+  return t;}
+let aiProver=null;
+$('aiProve').onclick=()=>{
+  if(!romSet){$('aiStat').textContent='LOAD THE ROMS FIRST';return;}
+  if(!Object.keys(aiLib).length){$('aiStat').textContent='NO SAVED SOLUTIONS TO PROVE YET';return;}
+  if(aiProver){aiProver.terminate();}
+  const w=new Worker(aiWorkerSrc());aiProver=w;$('aiStat').textContent='BOOTING A FRESH MACHINE…';
+  w.onmessage=e=>{const d=e.data;if(d.type!=='proof')return;$('aiStat').textContent=aiProveText(d.out,d.partial);if(!d.partial){w.terminate();aiProver=null;}};
+  w.postMessage({cmd:'prove',set:romSet,lib:aiLib,prefix:opts.hard?'H':'N',dsw:dipValue(),maxLevels:255});};
+// PERFECT DEMO: a fresh power-on of the real game, coin + start, and at each level the saved joystick
+// line is played live (same code path as AI play, but it never searches). Stops at the first level
+// without a saved solution and hands the game back to you.
+$('aiDemo').onclick=()=>{
+  if(!romSet){$('aiStat').textContent='LOAD THE ROMS FIRST';return;}
+  if(!aiLib[(opts.hard?'H':'N')+'1']){$('aiStat').textContent='LEVEL 1 IS NOT SOLVED YET — TURN ON AI PLAY FIRST';return;}
+  aiKillWorkers();if(opts.god){opts.god=false;saveOpts();refreshOpts();}
+  godApplied=false;godChecked=null;mach=PacMachine(romSet);mach.inp.dsw=dipValue();
+  AI.demo=true;AI.on=true;AI.phase='wait';AI.lastLevelStart=-1;AI.credT=0;
+  $('aiOn').textContent='AI PLAY: ON (DEMO)';
+  $('aiPanel').classList.remove('show');uiPaused=false;};
 $('aiClear').onclick=()=>{aiLib={};aiLibSave();aiRefreshStat();};
 aiRefreshStat();
 
