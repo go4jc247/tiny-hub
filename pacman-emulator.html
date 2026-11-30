@@ -191,7 +191,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 36</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 37</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1182,6 +1182,7 @@ function setDir(d){
   for(const k in arrows)arrows[k].classList.toggle('lit',k===d);
 }
 const GAME_BTNS=['coinBtn','lifeBtn','skipBtn','sndBtn','start1','start2','takeBtn'];
+const inPlay=()=>!!(mach&&mach.ram[0xE00]===3);   // a real game is on (not the attract demo)
 const gameRunning=()=>!!(mach&&mach.ram[0xE00]===3&&!uiPaused);
 const isGameBtn=t=>t&&t.closest&&GAME_BTNS.some(id=>t.closest('#'+id));
 // holds that are waiting to fire; any swipe movement cancels them
@@ -1237,7 +1238,7 @@ function freeLife(){
 tap('lifeBtn',freeLife,600);
 
 // ---------- settings ----------
-function toggleSettings(force){const s=$('settings');const on=force!==undefined?force:!s.classList.contains('show');s.classList.toggle('show',on);uiPaused=on;}
+function toggleSettings(force){const s=$('settings');const on=force!==undefined?force:!s.classList.contains('show');s.classList.toggle('show',on);uiPaused=on&&inPlay();}
 tap('sndBtn',()=>toggleSettings(true),600);
 $('sClose').onclick=()=>toggleSettings(false);
 $('sGap').onclick=()=>{try{localStorage.setItem('pacemu-topgap','auto');}catch(e){}fixTopGap();crtPat=null;};
@@ -1318,7 +1319,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=36;
+const APP_VERSION=37;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -1373,7 +1374,7 @@ async function gatherInfo(){
   add('AudioContext',actx?actx.state+' @ '+actx.sampleRate+'Hz':'not started yet');add('Muted',muted);
   return L.join('\n');
 }
-async function showInfo(){$('infoText').textContent='Gathering...';$('settings').classList.remove('show');$('infoPanel').classList.add('show');uiPaused=true;$('infoText').textContent=await gatherInfo();}
+async function showInfo(){$('infoText').textContent='Gathering...';$('settings').classList.remove('show');$('infoPanel').classList.add('show');uiPaused=inPlay();$('infoText').textContent=await gatherInfo();}
 $('sInfo').onclick=showInfo;$('infoRefresh').onclick=showInfo;
 $('infoClose').onclick=()=>{$('infoPanel').classList.remove('show');uiPaused=false;};
 $('infoCopy').onclick=async()=>{const t=$('infoText').textContent;let ok=false;
@@ -1694,7 +1695,7 @@ function aiSetOn(on){if(!on&&mach&&mach.ram[0xE00]!==3)hsPutBack();
 function aiRefreshStat(){
   const ks=Object.keys(aiLib).sort((a,b)=>parseInt(a.slice(1))-parseInt(b.slice(1)));
   $('aiStat').textContent='SAVED SOLUTIONS: '+(ks.length?ks.map(k=>k.slice(1)+(k[0]==='H'?'(HARD)':'')+(aiLib[k].builtin?'★':'')+' '+(aiLib[k].f/60).toFixed(0)+'S').join(', '):'NONE YET')+'\n★ = BUILT IN'+'\nSEARCH UNIVERSES ON THIS DEVICE: '+aiWorkerCount()+(AI.solvedMsg?'\nLAST: '+AI.solvedMsg:'');}
-$('sAI').onclick=()=>{$('settings').classList.remove('show');aiRefreshStat();$('aiPanel').classList.add('show');uiPaused=true;};
+$('sAI').onclick=()=>{$('settings').classList.remove('show');aiRefreshStat();$('aiPanel').classList.add('show');uiPaused=inPlay();};
 $('aiClose').onclick=()=>{$('aiPanel').classList.remove('show');uiPaused=false;};
 $('aiOn').onclick=()=>{if(!mach){aiBanner('LOAD THE ROMS FIRST');return;}if(AI.phase==='takeover')tkStop();aiSetOn(!AI.on);$('aiPanel').classList.remove('show');uiPaused=false;};
 const HUNTS=[0,30,120];
