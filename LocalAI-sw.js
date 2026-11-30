@@ -1,5 +1,5 @@
 /* Local AI PWA service worker. Model weights are cached by Transformers.js in browser storage. */
-const CACHE='local-ai-shell-v1',SHELL=['./LocalAI.html','./LocalAI.webmanifest'];
+const CACHE='local-ai-shell-v2',SHELL=['./LocalAI.html','./LocalAI.webmanifest'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('local-ai-shell-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET')return;const u=new URL(r.url);if(u.origin===self.location.origin){e.respondWith(caches.match(r).then(hit=>hit||fetch(r).then(res=>{if(res.ok)caches.open(CACHE).then(c=>c.put(r,res.clone()));return res}).catch(()=>caches.match('./LocalAI.html'))));return}if(u.hostname==='cdn.jsdelivr.net'&&/\.(m?js)(\?|$)/i.test(u.pathname)){e.respondWith(caches.open(CACHE).then(async c=>{const hit=await c.match(r);if(hit)return hit;const res=await fetch(r);if(res.ok&&Number(res.headers.get('content-length')||0)<12000000)c.put(r,res.clone());return res}))}});
