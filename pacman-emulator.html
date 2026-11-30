@@ -191,7 +191,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 34</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 35</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -201,6 +201,7 @@ this phone, so you only do it once.</div>
   <div class="crt-lbl"><span>LIGHT LINE</span><span id="crtLightVal"></span></div><input id="crtLight" type="range" min="0" max="15" step="1">
   <div class="crt-lbl"><span>CYCLE</span><span id="crtCycleVal"></span></div><input id="crtCycle" type="range" min="10" max="80" step="1">
   <div class="crt-lbl"><span>WIDTH</span><span id="crtWidthVal"></span></div><input id="crtWidth" type="range" min="1" max="8" step="1">
+  <div class="crt-lbl"><span>TRAIL</span><span id="crtTrailVal"></span></div><input id="crtTrail" type="range" min="0" max="400" step="10">
   <div class="crt-lbl"><span>GLOW</span><span id="crtGlowVal"></span></div><input id="crtGlow" type="range" min="0" max="100" step="1">
   <div class="crt-lbl"><span>SPREAD</span><span id="crtSpreadVal"></span></div><input id="crtSpread" type="range" min="1" max="12" step="1">
   <div class="crt-lbl"><span>BRIGHTNESS</span><span id="crtBrightVal"></span></div><input id="crtBright" type="range" min="50" max="200" step="5">
@@ -1106,6 +1107,17 @@ function fixTopGap(){
 fixTopGap();addEventListener('resize',fixTopGap);addEventListener('orientationchange',()=>setTimeout(fixTopGap,300));
 
 const cv=$('game'),ctx=cv.getContext('2d'),img=ctx.createImageData(224,288),out32=new Uint32Array(img.data.buffer);
+// phosphor persistence: lit pixels fade out over CRT_TRAIL ms instead of switching off at once
+const trailBuf=new Float32Array(224*288*3);let trailT=0;
+function present(){
+  const now=performance.now(),dt=Math.min(100,now-(trailT||now));trailT=now;
+  if(typeof crtOn!=='undefined'&&crtOn&&CRT_TRAIL>0){
+    const k=Math.exp(-(dt||16.7)/CRT_TRAIL),d=img.data,t=trailBuf;
+    for(let i=0,j=0;i<d.length;i+=4,j+=3){
+      let v=t[j]*k;if(d[i]>v)v=d[i];t[j]=v;d[i]=v;
+      v=t[j+1]*k;if(d[i+1]>v)v=d[i+1];t[j+1]=v;d[i+1]=v;
+      v=t[j+2]*k;if(d[i+2]>v)v=d[i+2];t[j+2]=v;d[i+2]=v;}}
+  ctx.putImageData(img,0,0);}
 let romSet=null,pool=[],mach=null,uiPaused=false,muted=false,actx=null;
 let dir=null,coinFrames=0,s1Frames=0,s2Frames=0,s1Held=false,s2Held=false;
 
@@ -1248,10 +1260,10 @@ $('sUpd').onclick=async()=>{const b=$('sUpd');
 
 // ---------- CRT overlay: device-pixel scanlines with a slow rolling brightness wave ----------
 let crtOn=true,CRT_LIGHT=0.04,CRT_DARK=0.07,CRT_WAVELEN_CSS=3,CRT_PERIOD_SEC=3.7;
-let CRT_GLOW=0.5,CRT_SPREAD=4,CRT_BRIGHT=1.1,CRT_CONTRAST=1.2,CRT_VIBRANT=1.4;   // from the CRT glow pack (1 = unchanged)
+let CRT_TRAIL=120,CRT_GLOW=0.5,CRT_SPREAD=4,CRT_BRIGHT=1.1,CRT_CONTRAST=1.2,CRT_VIBRANT=1.4;   // from the CRT glow pack (1 = unchanged)
 try{const s=JSON.parse(localStorage.getItem('pacemu-crt')||'null');if(s){crtOn=s.on;CRT_LIGHT=s.l;CRT_DARK=s.d;CRT_WAVELEN_CSS=s.w;CRT_PERIOD_SEC=s.p;const n=(k,f)=>{if(typeof s[k]==='number')f(s[k]);};
-  n('g',v=>CRT_GLOW=v);n('sp',v=>CRT_SPREAD=v);n('b',v=>CRT_BRIGHT=v);n('c',v=>CRT_CONTRAST=v);n('v',v=>CRT_VIBRANT=v);}}catch(e){}
-function crtSave(){try{localStorage.setItem('pacemu-crt',JSON.stringify({on:crtOn,l:CRT_LIGHT,d:CRT_DARK,w:CRT_WAVELEN_CSS,p:CRT_PERIOD_SEC,g:CRT_GLOW,sp:CRT_SPREAD,b:CRT_BRIGHT,c:CRT_CONTRAST,v:CRT_VIBRANT}));}catch(e){}}
+  n('g',v=>CRT_GLOW=v);n('tr',v=>CRT_TRAIL=v);n('sp',v=>CRT_SPREAD=v);n('b',v=>CRT_BRIGHT=v);n('c',v=>CRT_CONTRAST=v);n('v',v=>CRT_VIBRANT=v);}}catch(e){}
+function crtSave(){try{localStorage.setItem('pacemu-crt',JSON.stringify({on:crtOn,l:CRT_LIGHT,d:CRT_DARK,w:CRT_WAVELEN_CSS,p:CRT_PERIOD_SEC,g:CRT_GLOW,tr:CRT_TRAIL,sp:CRT_SPREAD,b:CRT_BRIGHT,c:CRT_CONTRAST,v:CRT_VIBRANT}));}catch(e){}}
 const crtCanvas=$('crt'),cctx=crtCanvas.getContext('2d');let crtPat=null,crtLam=0;
 function crtBuildPattern(){const dpr=window.devicePixelRatio||1;crtLam=Math.max(2,Math.round(CRT_WAVELEN_CSS*dpr));
   const tile=document.createElement('canvas');tile.width=1;tile.height=crtLam;const tx=tile.getContext('2d');
@@ -1283,16 +1295,17 @@ function crtRefresh(){
   $('crtOn').textContent='EFFECT: '+(crtOn?'ON':'OFF');const c=crtOn?'#7bff9b':'#ffce1f';$('crtOn').style.color=c;$('crtOn').style.borderColor=c;
   $('sCrt').textContent='CRT: '+(crtOn?'ON':'OFF');
   $('crtDarkVal').textContent=CRT_DARK.toFixed(2);$('crtLightVal').textContent=CRT_LIGHT.toFixed(2);$('crtCycleVal').textContent=CRT_PERIOD_SEC.toFixed(1)+'s';$('crtWidthVal').textContent=CRT_WAVELEN_CSS+'px';
-  const pc=v=>Math.round(v*100)+'%';$('crtGlowVal').textContent=pc(CRT_GLOW);$('crtSpreadVal').textContent=CRT_SPREAD+'px';
+  const pc=v=>Math.round(v*100)+'%';$('crtGlowVal').textContent=pc(CRT_GLOW);$('crtTrailVal').textContent=CRT_TRAIL?CRT_TRAIL+'ms':'OFF';$('crtSpreadVal').textContent=CRT_SPREAD+'px';
   $('crtBrightVal').textContent=pc(CRT_BRIGHT);$('crtContrastVal').textContent=pc(CRT_CONTRAST);$('crtVibrantVal').textContent=pc(CRT_VIBRANT);}
 function crtOpen(){$('crtDark').value=Math.round(CRT_DARK*100);$('crtLight').value=Math.round(CRT_LIGHT*100);$('crtCycle').value=Math.round(CRT_PERIOD_SEC*10);$('crtWidth').value=CRT_WAVELEN_CSS;
-  $('crtGlow').value=Math.round(CRT_GLOW*100);$('crtSpread').value=CRT_SPREAD;$('crtBright').value=Math.round(CRT_BRIGHT*100);$('crtContrast').value=Math.round(CRT_CONTRAST*100);$('crtVibrant').value=Math.round(CRT_VIBRANT*100);
+  $('crtGlow').value=Math.round(CRT_GLOW*100);$('crtTrail').value=CRT_TRAIL;$('crtSpread').value=CRT_SPREAD;$('crtBright').value=Math.round(CRT_BRIGHT*100);$('crtContrast').value=Math.round(CRT_CONTRAST*100);$('crtVibrant').value=Math.round(CRT_VIBRANT*100);
   crtRefresh();$('settings').classList.remove('show');$('crtPanel').classList.add('show');uiPaused=true;}
 $('sCrt').onclick=crtOpen;
 $('crtOn').onclick=()=>{crtOn=!crtOn;crtRefresh();crtSave();applyCRT();};
 $('crtDone').onclick=()=>{$('crtPanel').classList.remove('show');uiPaused=false;crtSave();};
 $('crtDark').oninput=e=>{CRT_DARK=e.target.value/100;crtBuildPattern();crtRefresh();};
 $('crtLight').oninput=e=>{CRT_LIGHT=e.target.value/100;crtBuildPattern();crtRefresh();};
+$('crtTrail').oninput=e=>{CRT_TRAIL=+e.target.value;crtRefresh();};
 $('crtGlow').oninput=e=>{CRT_GLOW=e.target.value/100;crtRefresh();};
 $('crtSpread').oninput=e=>{CRT_SPREAD=+e.target.value;crtRefresh();};
 $('crtBright').oninput=e=>{CRT_BRIGHT=e.target.value/100;crtRefresh();};
@@ -1305,7 +1318,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=34;
+const APP_VERSION=35;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -1594,7 +1607,7 @@ function aiAccept(){
   if(!AI.partial){aiLib[AI.key]={t:PL.tapeEncode(b.tape),f:b.frames,s:b.score,tries:b.tries,at:Date.now()};aiLibSave();}
   AI.solvedMsg='SOLVED L'+(AI.rootLevel+1)+' IN '+aiFmtT(performance.now()-AI.startT)+' ('+(b.frames/60).toFixed(1)+'S LINE)';
   mach.load(AI.root);AI.tape=b.tape;AI.ti=0;AI.phase='replay';AI.huntEnd=0;aiRefreshStat();}
-function aiDrawFb(fb){for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x++)out32[ro+x]=fb[(223-x)*288+y];}ctx.putImageData(img,0,0);}
+function aiDrawFb(fb){for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x++)out32[ro+x]=fb[(223-x)*288+y];}present();}
 // called once per emulated frame before the game runs; returns true if the AI owns the joystick
 function aiFrame(){
   if(!AI.on||!mach)return false;
@@ -1823,7 +1836,7 @@ function drawArcadeScreen(){
   mach.render();
   if(scr.kind==='entry')invertCell(NE_ROW+3,NE_COL(neCur.i));
   mach.load(keep);
-  const fb=mach.fb;for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x++)out32[ro+x]=fb[(223-x)*288+y];}ctx.putImageData(img,0,0);
+  const fb=mach.fb;for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x++)out32[ro+x]=fb[(223-x)*288+y];}present();
   if(scr.kind==='roster'&&scr.until&&performance.now()>scr.until)scr=null;}
 function showRoster(ms){scr={kind:'roster',until:ms?performance.now()+ms:0};}
 function scrTap(){if(scr&&scr.kind==='roster')scr=null;}   // initials are finished by swiping right off the 3rd letter
@@ -1884,7 +1897,7 @@ function loop(t){
   if(mach&&scr){drawArcadeScreen();acc=0;}
   else if(mach&&!uiPaused&&AI.phase!=='search'){let n=0;const F=FRAME/opts.speed;updateGod();mach.inp.dsw=dipValue();while(acc>=F&&n<8){updateInputs();if(AI.phase==='search'||AI.stall)break;mach.frame();hsFrame();acc-=F;n++;}
     if(AI.phase!=='search'){const fb=mach.fb;for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x++)out32[ro+x]=fb[(223-x)*288+y];}
-    ctx.putImageData(img,0,0);}}
+    present();}}
   else acc=0;
   applyCRT();
   requestAnimationFrame(loop);
