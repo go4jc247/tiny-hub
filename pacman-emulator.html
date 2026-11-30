@@ -191,7 +191,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 35</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 36</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1299,10 +1299,10 @@ function crtRefresh(){
   $('crtBrightVal').textContent=pc(CRT_BRIGHT);$('crtContrastVal').textContent=pc(CRT_CONTRAST);$('crtVibrantVal').textContent=pc(CRT_VIBRANT);}
 function crtOpen(){$('crtDark').value=Math.round(CRT_DARK*100);$('crtLight').value=Math.round(CRT_LIGHT*100);$('crtCycle').value=Math.round(CRT_PERIOD_SEC*10);$('crtWidth').value=CRT_WAVELEN_CSS;
   $('crtGlow').value=Math.round(CRT_GLOW*100);$('crtTrail').value=CRT_TRAIL;$('crtSpread').value=CRT_SPREAD;$('crtBright').value=Math.round(CRT_BRIGHT*100);$('crtContrast').value=Math.round(CRT_CONTRAST*100);$('crtVibrant').value=Math.round(CRT_VIBRANT*100);
-  crtRefresh();$('settings').classList.remove('show');$('crtPanel').classList.add('show');uiPaused=true;}
+  crtRefresh();$('settings').classList.remove('show');$('crtPanel').classList.add('show');uiPaused=false;}   // game/demo keeps running so you can see the changes live
 $('sCrt').onclick=crtOpen;
 $('crtOn').onclick=()=>{crtOn=!crtOn;crtRefresh();crtSave();applyCRT();};
-$('crtDone').onclick=()=>{$('crtPanel').classList.remove('show');uiPaused=false;crtSave();};
+$('crtDone').onclick=()=>{$('crtPanel').classList.remove('show');crtSave();};
 $('crtDark').oninput=e=>{CRT_DARK=e.target.value/100;crtBuildPattern();crtRefresh();};
 $('crtLight').oninput=e=>{CRT_LIGHT=e.target.value/100;crtBuildPattern();crtRefresh();};
 $('crtTrail').oninput=e=>{CRT_TRAIL=+e.target.value;crtRefresh();};
@@ -1318,7 +1318,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=35;
+const APP_VERSION=36;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
