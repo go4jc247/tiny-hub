@@ -189,7 +189,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 31</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 32</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1211,7 +1211,9 @@ function freeLife(){
   if(r[0xE00]!==3){fx('lifeFx','START A GAME');return;}
   if(r[0xE14]>=9){fx('lifeFx','MAX 9');return;}
   r[0xE14]++;r[0xE15]=Math.min(r[0xE15]+1,r[0xE14]);
-  fx('lifeFx','+1 LIFE');
+  fx('lifeFx',gameAI?'+1 LIFE':'+1 LIFE · NO HI-SCORE');
+  if(!gameAI&&hsSaved!==hsAtStart){hsSaved=hsAtStart;try{localStorage.setItem(HS_KEY,String(hsSaved));}catch(e){}}
+  gameAI=true;      // extra lives: this game no longer counts for the high score or roster
 }
 tap('lifeBtn',freeLife,600);
 
@@ -1271,7 +1273,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=31;
+const APP_VERSION=32;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -1724,7 +1726,7 @@ if(!Array.isArray(roster))roster=[];
 const saveRoster=()=>{try{localStorage.setItem(ROSTER_KEY,JSON.stringify(roster));}catch(e){}};
 const LETTERS='ABCDEFGHIJKLMNOPQRSTUVWXYZ.';
 let lastInitials='AAA';try{lastInitials=localStorage.getItem('pacemu-initials')||'AAA';}catch(e){}
-let goPrev=0,gameAI=false,neQueue=[],neCur=null,lastNewT=0,demoSeen=false;
+let hsAtStart=0,goPrev=0,gameAI=false,neQueue=[],neCur=null,lastNewT=0,demoSeen=false;
 const bcdN=(a)=>{const r=mach.ram,b=x=>(x>>4)*10+(x&15);return b(r[a+2])*10000+b(r[a+1])*100+b(r[a]);};
 function qualifies(s){return s>0&&(roster.length<10||s>roster[roster.length-1].s);}
 function addToRoster(e){roster.push(e);roster.sort((a,b)=>b.s-a.s||a.t-b.t);roster=roster.slice(0,10);saveRoster();lastNewT=e.t;
@@ -1808,7 +1810,7 @@ $('sRoster').onclick=()=>{toggleSettings(false);if(mach)showRoster(0);};
 function rosterFrame(){   // game-over detection, and the roster after each attract-mode demo
   const R=mach.ram,e0=R[0xE00];
   if(e0===3&&AI.on)gameAI=true;
-  if(goPrev!==3&&e0===3){gameAI=AI.on;}
+  if(goPrev!==3&&e0===3){gameAI=AI.on;hsAtStart=hsSaved;}
   if(goPrev===3&&e0!==3)onGameOver();
   goPrev=e0;
   if(e0===1&&!scr&&!AI.on){
