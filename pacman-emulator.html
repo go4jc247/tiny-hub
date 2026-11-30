@@ -179,7 +179,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sReset">RESET GAME</button>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 21</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 22</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -203,6 +203,7 @@ this phone, so you only do it once.</div>
 <div id="aiPanel" class="info-panel" style="background:rgba(0,0,0,.88)"><div class="set-box" style="margin:auto;width:280px">
   <div class="set-title">AI MODE</div>
   <button class="set-btn" id="aiOn">AI PLAY: OFF</button>
+  <button class="set-btn" id="aiTake">TAKE OVER MY GAME</button>
   <button class="set-btn cyan" id="aiHunt">AFTER SOLVING: PLAY IT</button>
   <button class="set-btn cyan" id="aiWatch">SHOW SEARCH: ON</button>
   <div class="ai-row"><button class="set-btn" id="aiProve">PROVE IT</button><button class="set-btn" id="aiDemo">PERFECT DEMO</button></div>
@@ -954,6 +955,117 @@ const api={PacAI,DIRS,GOD_PATCH,tapeEncode,tapeDecode};
 if(typeof module!=='undefined')module.exports=api;else root.PacAIlib=api;
 })(typeof window!=='undefined'?window:this);
 
+// =====================================================================================
+// TAKEOVER AI: a real-time player that clears levels without dying.
+// It writes the joystick stream ahead of the real game (the game is deterministic, so the
+// stream plays back identically). At each decision it copies the machine into "what-if"
+// universes and plays each direction ~5 s ahead using the game's REAL ghost code, so it
+// knows exactly where the ghosts will be for the moves it is considering.
+// Priorities: never die > dots & pills > blue ghosts (only when safe) > fruit.
+// =====================================================================================
+(function(root){
+const DIRS=[{da:0,db:-1,bit:4},{da:1,db:0,bit:8},{da:0,db:1,bit:2},{da:-1,db:0,bit:1}];   // R D L U (game codes)
+const REV=d=>(d+2)&3;
+function PacTakeover(m,opt){
+  opt=opt||{};
+  const r=m.ram;
+  const P=Object.assign({H:300,ROLLOUTS:4,DANGER:9,SAFECHECK:150,MINROLL:1},opt.params||{});
+  let seed=(opt.seed>>>0)||12345;const rnd=()=>{seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x80000000;};
+  // ---- reading the game ----
+  const vt=(a,b)=>r[0x40+(b-0x20)*32+(a-0x20)];
+  const inMaze=(a,b)=>a>=0x22&&a<=0x3E&&b>=0x1E&&b<=0x3D;
+  const walk=(a,b)=>inMaze(a,b)?vt(a,b)<0xC0:(a===0x2F&&b>=0x1A&&b<=0x41);
+  const wrapB=b=>b<0x1A?0x41:b>0x41?0x1A:b;
+  const pac=()=>[r[0xD39],r[0xD3A]];
+  const pacDir=()=>r[0xD30]&3;
+  const playing=()=>r[0xE00]===3&&r[0xE04]===3;
+  const dead=()=>r[0xDA5]!==0;
+  const dots=()=>r[0xE0E];
+  const fruitOn=()=>r[0xDD2]!==0;
+  const score=()=>{const c=x=>(x>>4)*10+(x&15);return c(r[0xE82])*10000+c(r[0xE81])*100+c(r[0xE80]);};
+  const ghostActive=i=>r[0xDA0+i]===1&&!r[0xDA7+i]&&!r[0xDAC+i];        // out, not blue, not eyes
+  const ghostBlue=i=>r[0xDA7+i]!==0&&!r[0xDAC+i];
+  const gTile=i=>[r[0xD31+2*i],r[0xD32+2*i]];
+  function exits(a,b){const o=[];for(let d=0;d<4;d++){if(walk(a+DIRS[d].da,wrapB(b+DIRS[d].db)))o.push(d);}return o;}
+  const IDX=(a,b)=>a*72+(b-0x1A);
+  function distMap(a,b){const D=new Int16Array(64*72).fill(-1);if(!walk(a,b))return D;const q=[a,b];D[IDX(a,b)]=0;
+    for(let h=0;h<q.length;h+=2){const x=q[h],y=q[h+1],cd=D[IDX(x,y)];for(let d=0;d<4;d++){const nx=x+DIRS[d].da,ny=wrapB(y+DIRS[d].db);if(!walk(nx,ny))continue;const k=IDX(nx,ny);if(D[k]>=0)continue;D[k]=cd+1;q.push(nx,ny);}}return D;}
+  const dget=(D,a,b)=>{const v=(a>=0&&a<64&&b>=0x1A&&b<=0x41)?D[IDX(a,b)]:-1;return v<0?99:v;};
+  function nearestGhost(D){let best=99;for(let i=0;i<4;i++)if(ghostActive(i)){const [ga,gb]=gTile(i);best=Math.min(best,dget(D,ga,gb));}return best;}
+  // first step toward nearest target, avoiding tiles near active ghosts
+  function towardTarget(a,b,first,avoidR){
+    const gs=[];for(let i=0;i<4;i++)if(ghostActive(i))gs.push(gTile(i));
+    const nearG=(x,y)=>gs.some(([ga,gb])=>Math.abs(ga-x)+Math.abs(gb-y)<=avoidR);
+    const blues=[];for(let i=0;i<4;i++)if(ghostBlue(i))blues.push(gTile(i));
+    const isT=(x,y)=>{if(inMaze(x,y)){const c=vt(x,y);if(c===0x10||c===0x14)return true;}
+      if(fruitOn()&&x===0x32&&(y===0x2E||y===0x2F))return true;return blues.some(t=>t[0]===x&&t[1]===y);};
+    const seen=new Uint8Array(64*72);seen[IDX(a,b)]=1;const q=[];
+    for(const d of first){const na=a+DIRS[d].da,nb=wrapB(b+DIRS[d].db);if(avoidR&&nearG(na,nb))continue;seen[IDX(na,nb)]=1;q.push([na,nb,d]);}
+    for(let h=0;h<q.length;h++){const [x,y,d0]=q[h];if(isT(x,y))return d0;
+      for(const d of exits(x,y)){const nx=x+DIRS[d].da,ny=wrapB(y+DIRS[d].db);const k=IDX(nx,ny);if(seen[k])continue;if(avoidR&&nearG(nx,ny))continue;seen[k]=1;q.push([nx,ny,d0]);}}
+    return -1;}
+  const setJoy=d=>{m.inp.in0=d<0?0xFF:(0xFF&~DIRS[d].bit);};
+
+  // ---- rollout: play `d` now, then a policy, for up to H frames ----
+  const stats={decisions:0,deep:0,simFrames:0,deaths:0};
+  function rollout(d,H,variant){
+    const s0=m.save(),sc0=score(),d0=dots();let joy=d;let [la,lb]=pac();let lastKey=la*256+lb;let t=0,died=false,minG=99;
+    for(;t<H;t++){
+      if(playing()){const [a,b]=pac();const k=a*256+b;
+        if(k!==lastKey){lastKey=k;if(inMaze(a,b)){const cur=pacDir();let o=exits(a,b).filter(x=>x!==REV(cur));if(!o.length)o=exits(a,b);
+          if(o.length===1)joy=o[0];
+          else if(variant===0){const g=towardTarget(a,b,o,2);joy=g>=0?g:(towardTarget(a,b,o,0)>=0?towardTarget(a,b,o,0):o[0]);}
+          else {const g=rnd()<0.6?towardTarget(a,b,o,2):-1;joy=g>=0?g:o[(rnd()*o.length)|0];}}}}
+      setJoy(joy);m.frame(true);stats.simFrames++;
+      if(dead()){died=true;break;}
+      if((t&7)===0&&playing()){const [a,b]=pac();const D=distMap(a,b);minG=Math.min(minG,nearestGhost(D));}
+      if(!playing()&&r[0xE0E]>=244)break;     // level cleared inside the look-ahead
+    }
+    const gain=(score()-sc0)+(dots()-d0)*20;
+    let endDist=0;if(!died&&playing()){const [a,b]=pac();const D=distMap(a,b);endDist=nearestGhost(D);}
+    m.load(s0);
+    return {died,t,gain,minG,endDist};
+  }
+  function value(res){return res.died? -1e6+res.t*100 : res.gain+Math.min(res.endDist,8)*15+Math.min(res.minG,6)*10;}
+
+  // ---- decision at a tile ----
+  let joy=-1,lastKey=-1;
+  function decide(){
+    const [a,b]=pac();if(!inMaze(a,b))return;
+    stats.decisions++;
+    const cur=pacDir();const all=exits(a,b);let fwd=all.filter(x=>x!==REV(cur));if(!fwd.length)fwd=all;
+    const D=distMap(a,b);const ng=nearestGhost(D);
+    // calm: follow the greedy route, but sanity-check it with one short look-ahead
+    if(ng>P.DANGER){
+      let g=fwd.length===1?fwd[0]:towardTarget(a,b,fwd,2);if(g<0)g=towardTarget(a,b,fwd,0);if(g<0)g=fwd[0];
+      if(fwd.length===1&&!(ng<=P.DANGER+3)){joy=g;return;}
+      const chk=rollout(g,P.SAFECHECK,0);if(!chk.died){joy=g;return;}
+    }
+    // danger: every exit (turning around included), several futures each, keep the best
+    stats.deep++;
+    let best=-Infinity,bd=fwd[0];
+    for(const d of all){let v=-Infinity;
+      for(let k=0;k<P.ROLLOUTS;k++){const res=rollout(d,P.H,k);v=Math.max(v,value(res));if(!res.died&&k>=P.MINROLL-1)break;}   // one safe future is enough (lean mode)
+      if(d===REV(cur))v-=40;                     // mild preference for not dithering
+      if(v>best){best=v;bd=d;}}
+    joy=bd;
+  }
+  // ---- advance the real game one frame (the AI owns the joystick) ----
+  function step(){
+    if(playing()){const [a,b]=pac();const k=a*256+b;if(k!==lastKey){lastKey=k;decide();}}
+    else lastKey=-1;
+    setJoy(joy);m.frame(true);
+    if(dead()&&!wasDead){stats.deaths++;}
+    wasDead=dead();
+    return joy;
+  }
+  let wasDead=false;
+  return {step,stats,P};
+}
+const api={PacTakeover};
+if(typeof module!=='undefined')module.exports=api;else root.PacTakeoverLib=api;
+})(typeof window!=='undefined'?window:this);
+
 </script>
 <script>
 (function(){
@@ -1132,7 +1244,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=21;
+const APP_VERSION=22;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -1317,6 +1429,8 @@ onmessage=e=>{const d=e.data;
   if(d.cmd==='start'){m=PacMachine(d.set);m.load(d.snap);let s=(d.seed>>>0)||1;const rnd=()=>{s=(s*1103515245+12345)&0x7fffffff;return s/0x80000000;};
     ai=PacAIlib.PacAI(m,{random:rnd});ai.start();lead=d.lead;hunt=d.hunt||0;run=true;loop();}
   else if(d.cmd==='prove'){prove(d);}
+  else if(d.cmd==='takeover'){takeover(d);}
+  else if(d.cmd==='ack'){tkConsumed=d.n;}
   else if(d.cmd==='stop'){run=false;}
   else if(d.cmd==='lead'){lead=d.lead;}};
 // PROVE IT: power on a brand-new machine from the ROM (no patches), coin + 1P start, then at every
@@ -1340,6 +1454,33 @@ function prove(d){
     postMessage({type:'proof',partial:true,out});
     if(!r.ok)break;}
   postMessage({type:'proof',out});}
+// TAKEOVER: play the game ahead of the screen and stream the joystick back. Saved lines are used
+// at the start of a level; everywhere else the look-ahead player decides.
+let tkConsumed=0;
+function takeover(d){
+  const tm=PacMachine(d.set);tm.load(d.snap);
+  const tk=PacTakeoverLib.PacTakeover(tm,{seed:d.seed,params:d.params});
+  const r=tm.ram;let produced=0,tape=null,ti=0,lastTapeLevel=-1,startLevel=r[0xE13],buf=[],lastPost=0,over=false,lastStat=0;
+  const playing=()=>r[0xE00]===3&&r[0xE04]===3;
+  run=true;
+  (function tkLoop(){
+    if(!run)return;const t0=performance.now();
+    while(produced-tkConsumed<d.ahead&&performance.now()-t0<40&&!over){
+      if(!tape&&playing()&&r[0xE0E]===0&&r[0xDA5]===0&&r[0xE13]!==lastTapeLevel){
+        lastTapeLevel=r[0xE13];const key=d.prefix+(r[0xE13]>=20?'21+':String(r[0xE13]+1));
+        if(d.lib[key]){tape=PacAIlib.tapeDecode(d.lib[key].t);ti=0;}}
+      let j;
+      if(tape){j=ti<tape.length?tape[ti++]:255;tm.inp.in0=j===255?0xFF:(0xFF&~[4,8,2,1][j]);tm.frame(true);
+        if(ti>=tape.length||r[0xDA5]!==0)tape=null;}
+      else{j=tk.step();if(j<0)j=255;}
+      buf.push(j);produced++;
+      if(r[0xE00]!==3)over=true;}
+    const now=performance.now();
+    if(buf.length&&(now-lastPost>100||over)){const a=Uint8Array.from(buf);buf=[];lastPost=now;
+      postMessage({type:'tk',inputs:a,level:r[0xE13],deaths:tk.stats.deaths,tape:!!tape,over},[a.buffer]);}
+    if(over&&!buf.length){run=false;return;}
+    setTimeout(tkLoop,produced-tkConsumed>=d.ahead?30:0);})();
+}
 function loop(){
   if(!run)return;const t0=performance.now();
   while(ai.active&&performance.now()-t0<60){for(let i=0;i<300&&ai.active;i++)ai.stepSearch();}
@@ -1393,6 +1534,7 @@ function aiDrawFb(fb){for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x+
 // called once per emulated frame before the game runs; returns true if the AI owns the joystick
 function aiFrame(){
   if(!AI.on||!mach)return false;
+  if(AI.phase==='takeover')return tkFrame();
   const r=mach.ram;
   if(AI.phase==='wait'){
     if(AI.demo)mach.inp.in0|=0x0F;
@@ -1411,6 +1553,7 @@ function aiFrame(){
 function aiTick(){ // banner + status, once per screen refresh
   robotUpdate(AI.on,AI.on?(AI.lastDir==null?3:AI.lastDir):null);
   if(!AI.on){return;}
+  if(AI.phase==='takeover'){const s=tkAhead()/60;aiBanner(AI.stall?'TAKEOVER ▸ THINKING…':'TAKEOVER ▸ LEVEL '+(AI.tkLevel+1)+(AI.tkTape?' · SAVED LINE':' · LOOKING AHEAD')+' · '+s.toFixed(0)+'S PLANNED'+(AI.tkDeaths?' · DEATHS '+AI.tkDeaths:''));return;}
   if(AI.phase==='search'){
     const ps=Object.values(AI.prog);const tries=ps.reduce((s,p)=>s+(p.tries||0),0);
     const lead=ps.slice().sort((a,b)=>((b.info&&b.info.pills)||0)*1e5+((b.info&&b.info.frame)||0)-(((a.info&&a.info.pills)||0)*1e5+((a.info&&a.info.frame)||0)))[0];
@@ -1424,6 +1567,33 @@ function aiTick(){ // banner + status, once per screen refresh
   else if(AI.phase==='wait')aiBanner(AI.demo?'PERFECT DEMO ▸ STARTING…':'AI ▸ WAITING FOR THE NEXT LEVEL');
 }
 window.__pacdbg=()=>({phase:AI.phase,lastDir:AI.lastDir,ti:AI.ti,on:AI.on,e00:mach&&mach.ram[0xE00],e04:mach&&mach.ram[0xE04],cred:mach&&mach.ram[0xE6E],coinFrames,s1Frames,paused:uiPaused});
+// ---------------- TAKEOVER (real-time look-ahead player) ----------------
+let tkWorker=null;
+function tkStop(msg){if(tkWorker){try{tkWorker.terminate();}catch(e){}tkWorker=null;}
+  if(AI.phase==='takeover'){AI.phase='off';AI.on=false;AI.stall=false;}
+  $('aiTake').textContent='TAKE OVER MY GAME';$('aiTake').style.color='';$('aiTake').style.borderColor='';
+  if(msg){aiBanner(msg);setTimeout(()=>{if(!AI.on)aiBanner('');},4000);}else if(!AI.on)aiBanner('');}
+function tkStart(){
+  if(!mach||!romSet){aiBanner('LOAD THE ROMS FIRST');return;}
+  if(mach.ram[0xE00]!==3){aiBanner('START A GAME, THEN TAKE OVER');setTimeout(()=>aiBanner(''),3000);return;}
+  if(AI.on&&AI.phase!=='takeover')aiSetOn(false);
+  if(opts.god){opts.god=false;saveOpts();refreshOpts();}updateGod();   // the worker's copy has no patches, so neither may this one
+  mach.inp.dsw=dipValue();
+  AI.on=true;AI.phase='takeover';AI.tkQ=[];AI.tkI=0;AI.tkUsed=0;AI.tkLevel=mach.ram[0xE13];AI.tkDeaths=0;AI.tkTape=false;AI.tkOver=false;AI.stall=false;
+  tkWorker=new Worker(aiWorkerSrc());
+  tkWorker.onmessage=e=>{const d=e.data;if(d.type!=='tk')return;AI.tkQ.push(d.inputs);AI.tkLevel=d.level;AI.tkDeaths=d.deaths;AI.tkTape=d.tape;if(d.over)AI.tkOver=true;};
+  tkWorker.onerror=e=>tkStop('TAKEOVER ERROR: '+(e.message||''));
+  tkWorker.postMessage({cmd:'takeover',set:romSet,snap:mach.save(),seed:(Date.now()&0x7fffffff)|1,lib:aiLib,prefix:opts.hard?'H':'N',ahead:1800,params:{}});
+  $('aiTake').textContent='STOP TAKEOVER (YOU PLAY)';$('aiTake').style.color='#7bff9b';$('aiTake').style.borderColor='#7bff9b';}
+function tkAhead(){let n=-AI.tkI;for(const a of AI.tkQ)n+=a.length;return n;}
+function tkFrame(){   // one input per real frame from the worker's stream; pause the game if it hasn't arrived yet
+  while(AI.tkQ.length&&AI.tkI>=AI.tkQ[0].length){AI.tkQ.shift();AI.tkI=0;}
+  if(!AI.tkQ.length){AI.stall=!AI.tkOver;if(AI.tkOver)tkStop('TAKEOVER: GAME OVER');return true;}
+  AI.stall=false;const d=AI.tkQ[0][AI.tkI++];AI.lastDir=d;AI.tkUsed++;
+  mach.inp.in0=d===255?0xFF:(0xFF&~[4,8,2,1][d]);mach.inp.in1=0xFF;
+  if((AI.tkUsed&31)===0&&tkWorker)tkWorker.postMessage({cmd:'ack',n:AI.tkUsed});
+  return true;}
+$('aiTake').onclick=()=>{if(AI.phase==='takeover')tkStop('YOU HAVE THE JOYSTICK');else tkStart();$('aiPanel').classList.remove('show');uiPaused=false;};
 function aiSetOn(on){
   AI.on=on;
   if(on){if(opts.god){opts.god=false;saveOpts();refreshOpts();updateGod();}
@@ -1436,7 +1606,7 @@ function aiRefreshStat(){
   $('aiStat').textContent='SAVED SOLUTIONS: '+(ks.length?ks.map(k=>k.slice(1)+(k[0]==='H'?'(HARD)':'')+(aiLib[k].builtin?'★':'')+' '+(aiLib[k].f/60).toFixed(0)+'S').join(', '):'NONE YET')+'\n★ = BUILT IN'+'\nSEARCH UNIVERSES ON THIS DEVICE: '+aiWorkerCount()+(AI.solvedMsg?'\nLAST: '+AI.solvedMsg:'');}
 $('sAI').onclick=()=>{$('settings').classList.remove('show');aiRefreshStat();$('aiPanel').classList.add('show');uiPaused=true;};
 $('aiClose').onclick=()=>{$('aiPanel').classList.remove('show');uiPaused=false;};
-$('aiOn').onclick=()=>{if(!mach){aiBanner('LOAD THE ROMS FIRST');return;}aiSetOn(!AI.on);$('aiPanel').classList.remove('show');uiPaused=false;};
+$('aiOn').onclick=()=>{if(!mach){aiBanner('LOAD THE ROMS FIRST');return;}if(AI.phase==='takeover')tkStop();aiSetOn(!AI.on);$('aiPanel').classList.remove('show');uiPaused=false;};
 const HUNTS=[0,30,120];
 try{AI.hunt=+(localStorage.getItem('pacemu-ai-hunt')||0);}catch(e){}
 function aiHuntLabel(){$('aiHunt').textContent='AFTER SOLVING: '+(AI.hunt?'HUNT FASTER '+(AI.hunt>=60?AI.hunt/60+' MIN':AI.hunt+'S'):'PLAY IT');}
@@ -1470,7 +1640,7 @@ $('aiProve').onclick=()=>{
 $('aiDemo').onclick=()=>{
   if(!romSet){$('aiStat').textContent='LOAD THE ROMS FIRST';return;}
   if(!aiLib[(opts.hard?'H':'N')+'1']){$('aiStat').textContent='LEVEL 1 IS NOT SOLVED YET — TURN ON AI PLAY FIRST';return;}
-  aiKillWorkers();if(opts.god){opts.god=false;saveOpts();refreshOpts();}
+  tkStop();aiKillWorkers();if(opts.god){opts.god=false;saveOpts();refreshOpts();}
   godApplied=false;godChecked=null;mach=PacMachine(romSet);mach.inp.dsw=dipValue();
   AI.demo=true;AI.on=true;AI.phase='wait';AI.lastLevelStart=-1;AI.credT=0;
   $('aiOn').textContent='AI PLAY: ON (DEMO)';
@@ -1493,7 +1663,7 @@ const FRAME=1000/60.606;let last=performance.now(),acc=0;
 function loop(t){
   acc+=t-last;last=t;if(acc>200)acc=FRAME;
   aiTick();
-  if(mach&&!uiPaused&&AI.phase!=='search'){let n=0;const F=FRAME/opts.speed;updateGod();mach.inp.dsw=dipValue();while(acc>=F&&n<8){updateInputs();if(AI.phase==='search')break;mach.frame();acc-=F;n++;}
+  if(mach&&!uiPaused&&AI.phase!=='search'){let n=0;const F=FRAME/opts.speed;updateGod();mach.inp.dsw=dipValue();while(acc>=F&&n<8){updateInputs();if(AI.phase==='search'||AI.stall)break;mach.frame();acc-=F;n++;}
     if(AI.phase!=='search'){const fb=mach.fb;for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x++)out32[ro+x]=fb[(223-x)*288+y];}
     ctx.putImageData(img,0,0);}}
   else acc=0;
