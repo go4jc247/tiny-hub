@@ -1,0 +1,18 @@
+{
+  "id": "./LocalAI.html",
+  "name": "Local AI Assistant",
+  "short_name": "Local AI",
+  "description": "A private, on-device AI assistant for general questions and optional content analysis.",
+  "start_url": "./LocalAI.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1220",
+  "theme_color": "#101a2b",
+  "icons": [{
+    "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%23101a2b'/%3E%3Cpath d='M96 24 112 80 168 96 112 112 96 168 80 112 24 96 80 80Z' fill='%23e5b95c'/%3E%3Ccircle cx='96' cy='96' r='14' fill='%23101a2b'/%3E%3C/svg%3E",
+    "sizes": "192x192",
+    "type": "image/svg+xml",
+    "purpose": "any maskable"
+  }]
+}
