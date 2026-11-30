@@ -189,7 +189,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 32</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 33</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1273,7 +1273,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=32;
+const APP_VERSION=33;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -1744,22 +1744,24 @@ const FRUIT=[[0x90,20],[0x94,15],[0x98,21],[0x98,21],[0xA0,20],[0xA0,20],[0xA4,2
 function arcFruit(R,r,c,lv){const [b,col]=FRUIT[Math.min(12,Math.max(1,lv)-1)];
   const put=(rr,cc,t)=>{const o=tileOff(rr,cc);R[o]=t;R[0x400+o]=col;};
   put(r,c,b+1);put(r,c+1,b);put(r+1,c,b+3);put(r+1,c+1,b+2);}
+// the arcade's fruit row: this level's fruit and up to 6 before it, newest on the left, oldest ending at column `end`
+function arcFruitRow(R,r,end,lv){lv=Math.max(1,lv);const n=Math.min(7,lv);
+  for(let k=0;k<n;k++)arcFruit(R,r,end-1-2*(n-1-k),lv-k);}
 function drawRoster(R,top){
   arcCenter(R,top,'HIGH SCORES',COL.red);
-  arcPut(R,top+3,1,'RANK  NAME  SCORE   LV',COL.white);
   if(!roster.length){arcCenter(R,top+8,'NO SCORES YET',COL.cyan);arcCenter(R,top+11,'PLAY A GAME',COL.pink);return;}
   const rc=[COL.red,COL.pink,COL.cyan,COL.orange];
-  roster.forEach((e,i)=>{const col=e.t===lastNewT?((performance.now()/250|0)%2?COL.yellow:COL.white):rc[i%4];const r=top+5+i*2;
-    arcPut(R,r,1,ORD[i].padEnd(4,' ')+'  '+e.n+'  '+String(e.s).padStart(6,' ')+'  '+String(e.lv||1).padStart(3,' '),col);
-    arcFruit(R,r,25,e.lv||1);});}
+  roster.forEach((e,i)=>{const col=e.t===lastNewT?((performance.now()/250|0)%2?COL.yellow:COL.white):rc[i%4];const r=top+2+i*3,lv=e.lv||1;
+    arcPut(R,r,1,ORD[i].padEnd(4,' ')+' '+e.n+'  '+String(e.s).padStart(6,' ')+'  LV '+lv,col);
+    arcFruitRow(R,r+1,26,lv);});}
 // the letter being changed: letters at row 16, columns 10/13/16
 const NE_ROW=16,NE_COL=k=>10+k*3;
 function drawEntry(R){
   const n=neCur;arcCenter(R,4,'NEW HIGH SCORE',COL.red);
   arcCenter(R,7,(n.p===2?'PLAYER 2  ':'')+'SCORE '+n.s,COL.white);
-  arcPut(R,9,9,'LEVEL '+n.lv,COL.white);arcFruit(R,9,17,n.lv);
-  arcCenter(R,12,'RANK '+(roster.filter(x=>x.s>=n.s).length+1),COL.white);
-  arcCenter(R,14,'ENTER YOUR INITIALS',COL.cyan);
+  arcCenter(R,9,'LEVEL '+n.lv,COL.white);arcFruitRow(R,10,13+Math.min(7,Math.max(1,n.lv)),n.lv);
+  arcCenter(R,13,'RANK '+(roster.filter(x=>x.s>=n.s).length+1),COL.white);
+  arcCenter(R,15,'ENTER YOUR INITIALS',COL.cyan);
   for(let k=0;k<3;k++)arcPut(R,NE_ROW+3,NE_COL(k),LETTERS[n.l[k]],COL.white);}
 // the arcade's own Pac-Man sprite (mouth down, chomping) sits above the letter being changed
 function entrySprites(){
@@ -1769,11 +1771,23 @@ function entrySprites(){
 function invertCell(r,c){   // old-computer block cursor: yellow block, letter cut out of it
   const fb=mach.fb,Y=0xFF00FFFF;
   for(let y=r*8-2;y<r*8+10;y++)for(let x=c*8-2;x<c*8+10;x++){const i=(223-x)*288+y;fb[i]=(fb[i]&0xFFFFFF)===0?Y:0xFF000000;}}
+// the arcade's own header: 1UP / HIGH SCORE / 2UP, scores right-aligned ending at columns 6, 16, 25
+function arcScore(R,end,n,zeroShows){if(!n&&!zeroShows)return;const s=n?String(Math.min(999999,n)):'00';
+  for(let i=0;i<s.length;i++){const o=tileOff(1,end-s.length+1+i);R[o]=+s[i];R[0x400+o]=COL.white;}}
+function arcHeader(R){
+  arcPut(R,0,3,'1UP',COL.white);arcPut(R,0,9,'HIGH SCORE',COL.white);arcPut(R,0,22,'2UP',COL.white);
+  const ok=mach.__hsDone;   // before the power-on test is over the score memory holds junk
+  arcScore(R,6,ok?bcdN(0xE80):0,true);arcScore(R,16,Math.max(hsSaved,ok?hsRead():0),false);
+  const p2=ok?bcdN(0xE84):0;if(p2)arcScore(R,25,p2,true);
+  const cr=R[0xE6E],credits=ok?(cr>>4)*10+(cr&15):0;
+  arcPut(R,35,2,'CREDIT',COL.white);arcPut(R,35,9,String(Math.min(99,credits)),COL.white);}
 function drawArcadeScreen(){
   const keep=mach.save();const R=mach.ram;
-  for(let r=2;r<34;r++)for(let c=0;c<28;c++){const o=tileOff(r,c);R[o]=0x40;R[0x400+o]=COL.white;}   // keep the score header and CREDIT line
+  // the whole screen is redrawn, header and CREDIT line included, so nothing left over in screen memory can show through
+  for(let r=0;r<36;r++)for(let c=0;c<28;c++){const o=tileOff(r,c);R[o]=0x40;R[0x400+o]=COL.white;}
+  arcHeader(R);
   mach.spr2.fill(0);for(let i=0;i<16;i++)R[0xFF0+i]=0;                                              // no sprites
-  if(scr.kind==='entry'){drawEntry(R);entrySprites();}else drawRoster(R,4);
+  if(scr.kind==='entry'){drawEntry(R);entrySprites();}else drawRoster(R,2);
   mach.render();
   if(scr.kind==='entry')invertCell(NE_ROW+3,NE_COL(neCur.i));
   mach.load(keep);
