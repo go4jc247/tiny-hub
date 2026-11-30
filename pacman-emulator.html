@@ -187,7 +187,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sReset">RESET GAME</button>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 25</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 26</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1216,7 +1216,7 @@ $('sGap').onclick=()=>{try{localStorage.setItem('pacemu-topgap','auto');}catch(e
 $('gapSlider').oninput=e=>{try{localStorage.setItem('pacemu-topgap',String(e.target.value));}catch(err){}fixTopGap();crtPat=null;};
 $('sSound').onclick=()=>{muted=!muted;$('sSound').textContent='SOUND: '+(muted?'OFF':'ON');initAudio();};
 $('sLoad').onclick=()=>{toggleSettings(false);initAudio();$('file').click();};
-$('sReset').onclick=()=>{if(mach)mach.reset();godApplied=false;toggleSettings(false);};
+$('sReset').onclick=()=>{if(mach)mach.reset();_reset0();godApplied=false;toggleSettings(false);};
 $('sForget').onclick=async()=>{await clearSaved();pool=[];mach=null;ctx.clearRect(0,0,224,288);toggleSettings(false);
   show('Saved ROMs removed.\nLoad a ROM zip to play.');setCta('LOAD ROM ZIP',()=>{initAudio();$('file').click();});};
 const SW_FILE='pacman-emulator-sw.js';
@@ -1264,7 +1264,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=25;
+const APP_VERSION=26;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -1589,7 +1589,7 @@ function aiTick(){ // banner + status, once per screen refresh
   else if(AI.phase==='replay')aiBanner('AI ▸ '+AI.solvedMsg);
   else if(AI.phase==='wait')aiBanner(AI.demo?'PERFECT DEMO ▸ STARTING…':'AI ▸ WAITING FOR THE NEXT LEVEL');
 }
-window.__pacdbg=()=>({phase:AI.phase,lastDir:AI.lastDir,ti:AI.ti,on:AI.on,e00:mach&&mach.ram[0xE00],e04:mach&&mach.ram[0xE04],cred:mach&&mach.ram[0xE6E],coinFrames,s1Frames,paused:uiPaused});
+window.__pacdbg=()=>({hs:mach&&mach.__hsDone?hsRead():null,hsSaved,phase:AI.phase,lastDir:AI.lastDir,ti:AI.ti,on:AI.on,e00:mach&&mach.ram[0xE00],e04:mach&&mach.ram[0xE04],cred:mach&&mach.ram[0xE6E],coinFrames,s1Frames,paused:uiPaused});
 // ---------------- TAKEOVER (real-time look-ahead player) ----------------
 let tkWorker=null;
 function tkStop(msg){if(tkWorker){try{tkWorker.terminate();}catch(e){}tkWorker=null;}
@@ -1684,6 +1684,29 @@ $('aiDemo').onclick=()=>{
 $('aiClear').onclick=()=>{aiLib={};aiMergeBuiltin();aiLibSave();aiRefreshStat();};   // built-in solutions always stay
 aiRefreshStat();
 
+// ---------- high score: saved on the phone, put back at every power-on ----------
+// The arcade keeps it at 4E88-4E8A (3 BCD bytes, low byte first) and draws it on the 2nd row,
+// right-aligned ending at column 16, only when it changes; so we write both the RAM and the digits.
+const HS_KEY='pacemu-hiscore';
+let hsSaved=0;try{hsSaved=+(localStorage.getItem(HS_KEY)||0)||0;}catch(e){}
+let hsMach=null,hsTick=0;
+const hsRead=()=>{const r=mach.ram,b=x=>(x>>4)*10+(x&15);return b(r[0xE8A])*10000+b(r[0xE89])*100+b(r[0xE88]);};
+function hsFrame(){
+  if(!mach)return;
+  const r=mach.ram;
+  if(hsMach!==mach){hsMach=mach;mach.__hsDone=false;}
+  // restore once the power-on test is over and "HIGH SCORE" is on screen
+  if(!mach.__hsDone){
+    if(r[0x3C0+(29-9)]===0x48&&r[0x3C0+(29-10)]===0x49){mach.__hsDone=true;
+      if(hsSaved>0&&hsRead()<hsSaved){const n=Math.min(999999,hsSaved),bb=v=>((v/10|0)<<4)|(v%10);
+        r[0xE88]=bb(n%100);r[0xE89]=bb((n/100|0)%100);r[0xE8A]=bb((n/10000|0)%100);
+        const s=String(n).padStart(6,' ');for(let i=0;i<6;i++){const c=11+i,ch=s[i];r[0x3E0+(29-c)]=ch===' '?0x40:+ch;}}}
+    return;}
+  if(++hsTick>=30){hsTick=0;const v=hsRead();if(v>hsSaved){hsSaved=v;try{localStorage.setItem(HS_KEY,String(v));}catch(e){}}}
+}
+// a reset re-runs the power-on test, so restore again afterwards
+const _reset0=()=>{if(mach)mach.__hsDone=false;};
+
 // ---------- main loop ----------
 function updateInputs(){
   let in0=0xFF,in1=0xFF;
@@ -1699,7 +1722,7 @@ const FRAME=1000/60.606;let last=performance.now(),acc=0;
 function loop(t){
   acc+=t-last;last=t;if(acc>200)acc=FRAME;
   aiTick();
-  if(mach&&!uiPaused&&AI.phase!=='search'){let n=0;const F=FRAME/opts.speed;updateGod();mach.inp.dsw=dipValue();while(acc>=F&&n<8){updateInputs();if(AI.phase==='search'||AI.stall)break;mach.frame();acc-=F;n++;}
+  if(mach&&!uiPaused&&AI.phase!=='search'){let n=0;const F=FRAME/opts.speed;updateGod();mach.inp.dsw=dipValue();while(acc>=F&&n<8){updateInputs();if(AI.phase==='search'||AI.stall)break;mach.frame();hsFrame();acc-=F;n++;}
     if(AI.phase!=='search'){const fb=mach.fb;for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x++)out32[ro+x]=fb[(223-x)*288+y];}
     ctx.putImageData(img,0,0);}}
   else acc=0;
@@ -1713,8 +1736,7 @@ document.addEventListener('visibilitychange',()=>{if(!actx)return;if(document.hi
 (async()=>{
   const saved=await loadSaved();
   if(saved&&saved.length&&!identify(saved).missing.length){
-    pool=saved;show('<span class="ok">YOUR SAVED ROMS ARE READY.</span>');
-    setCta('PLAY',()=>{initAudio();tryStart();});
+    pool=saved;tryStart();            // boot straight away (sound starts on your first touch)
   }
 })();
 })();
