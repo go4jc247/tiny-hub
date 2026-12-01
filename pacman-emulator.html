@@ -211,7 +211,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 55</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 56</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1426,7 +1426,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=55;
+const APP_VERSION=56;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -1521,7 +1521,9 @@ function refreshOpts(){
 const cycle=(arr,v)=>arr[(arr.indexOf(v)+1)%arr.length];
 $('sGod').onclick=()=>{if(AI.on&&!opts.god){fx('skipFx','AI IS ON');return;}opts.god=!opts.god;saveOpts();refreshOpts();updateGod();};
 $('sSpeed').onclick=()=>{opts.speed=cycle([1,1.5,2],opts.speed);saveOpts();refreshOpts();};
-$('sCocktail').onclick=()=>{opts.cocktail=!opts.cocktail;saveOpts();refreshOpts();flipShown=-1;};
+// the game only reads the cabinet switch when it powers on, so changing it restarts the machine
+$('sCocktail').onclick=()=>{opts.cocktail=!opts.cocktail;saveOpts();refreshOpts();flipShown=-1;
+  if(mach){updateInputs();mach.reset();_reset0();godApplied=false;toggleSettings(false);}};
 $('sLives').onclick=()=>{opts.lives=cycle([1,2,3,5],opts.lives);saveOpts();refreshOpts();};
 $('sBonus').onclick=()=>{opts.bonus=cycle([10000,15000,20000,0],opts.bonus);saveOpts();refreshOpts();};
 $('sDiff').onclick=()=>{opts.hard=!opts.hard;saveOpts();refreshOpts();};
