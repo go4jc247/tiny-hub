@@ -208,7 +208,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 49</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 50</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -625,7 +625,7 @@ function PacMachine(set){
   const saved=new Map();
   function patch(addr,bytes){for(let i=0;i<bytes.length;i++){const a=addr+i;if(!saved.has(a))saved.set(a,rom[a]);rom[a]=bytes[i];}}
   function unpatch(){for(const [a,v] of saved)rom[a]=v;saved.clear();}
-  return {dbg,cpu:z,frame,save,load,render,fb,W,H:Hh,inp,audio,ram,rom,patch,unpatch,spr2,reset(){unpatch();z.reset();irqEnable=0;soundEnable=0;}};
+  return {dbg,cpu:z,frame,save,load,render,fb,W,H:Hh,inp,audio,snd,get soundOn(){return soundEnable;},ram,rom,patch,unpatch,spr2,reset(){unpatch();z.reset();irqEnable=0;soundEnable=0;}};
 }
 
 
@@ -1174,7 +1174,7 @@ function tryStart(){
     show(h);setCta('ADD MORE FILES',()=>{initAudio();$('file').click();});return;
   }
   godApplied=false;godChecked=null;
-  romSet=set;AIstop('new ROMs');
+  romSet=set;sndWave=null;AIstop('new ROMs');
   try{mach=PacMachine(set);}catch(e){show('<span class="bad">ERROR: '+esc(e.message)+'</span>');return;}
   $('overlay').classList.add('hidden');
   saveRoms(pool.filter(f=>f.data&&f.data.length<=65536));
@@ -1190,11 +1190,34 @@ async function loadSaved(){try{const db=await idb();return await new Promise(res
 async function clearSaved(){try{const db=await idb();db.transaction('roms','readwrite').objectStore('roms').clear();}catch(e){}}
 
 // ---------- audio ----------
+// Frame-accurate sound: the game changes its sound registers once per video frame, so every frame's
+// register values are queued and played for exactly one frame's worth of samples, in order (checking
+// them only once per audio buffer garbled the wakka sweep and the fades). The chip is run at its real
+// 96 kHz and averaged down (no aliasing), with a DC blocker (no pops) and a gentle cabinet low-pass.
+const sndQ=[];let sndCur=null,sndOn=0,sndLeft=0,sndFrac=0,dcx=0,dcy=0,sndLp=0,sndWave=null;const sndAcc=[0,0,0];
+function sndPush(){if(!actx)return;sndQ.push([mach.snd.slice(),mach.soundOn]);if(sndQ.length>8)sndQ.splice(0,sndQ.length-3);}
+function sndPlay(out,rate){
+  if(!sndWave&&romSet&&romSet.wave){sndWave=new Int8Array(256);for(let i=0;i<256;i++)sndWave[i]=(romSet.wave[i]&15)-8;}
+  if(!sndWave){out.fill(0);return;}
+  const per=rate/(60.606*(opts.speed||1));
+  for(let i0=0;i0<out.length;){
+    if(sndLeft<=0){const n=sndQ.shift();if(n){sndCur=n[0];sndOn=n[1];}sndLeft+=per;if(sndQ.length>4)sndLeft-=per/8;else if(!sndQ.length)sndLeft+=per/8;}
+    const cnt=Math.min(out.length-i0,Math.ceil(sndLeft));
+    if(!sndCur)out.fill(0,i0,i0+cnt);else sndSynth(out,i0,cnt,rate,sndCur,sndOn);
+    i0+=cnt;sndLeft-=cnt;}}
+function sndSynth(out,i0,cnt,rate,S,on){const ratio=96000/rate,W=sndWave,acc=sndAcc;
+  const f=[S[0x10]|(S[0x11]<<4)|(S[0x12]<<8)|(S[0x13]<<12)|(S[0x14]<<16),(S[0x16]<<4)|(S[0x17]<<8)|(S[0x18]<<12)|(S[0x19]<<16),(S[0x1B]<<4)|(S[0x1C]<<8)|(S[0x1D]<<12)|(S[0x1E]<<16)];
+  const w=[(S[0x05]&7)*32,(S[0x0A]&7)*32,(S[0x0F]&7)*32],v=[S[0x15],S[0x1A],S[0x1F]],a=Math.exp(-2*Math.PI*7000/rate);
+  let frac=sndFrac;
+  for(let i=i0;i<i0+cnt;i++){frac+=ratio;const n=Math.floor(frac);frac-=n;let sum=0;
+    for(let t=0;t<n;t++){let s=0;if(on)for(let k=0;k<3;k++){if(!v[k]||!f[k])continue;acc[k]=(acc[k]+f[k])&0xFFFFF;s+=W[w[k]+(acc[k]>>>15)]*v[k];}sum+=s;}
+    const x=n?sum/n/360:0,y=x-dcx+0.995*dcy;dcx=x;dcy=y;sndLp=y+(sndLp-y)*a;out[i]=sndLp;}
+  sndFrac=frac;}
 function initAudio(){
   if(actx){if(actx.state!=='running')actx.resume();return;}
   try{const AC=window.AudioContext||window.webkitAudioContext;actx=new AC();
     const node=actx.createScriptProcessor(1024,0,1);
-    node.onaudioprocess=e=>{const o=e.outputBuffer.getChannelData(0);if(mach&&!uiPaused&&!muted&&!scr&&AI.phase!=='search')mach.audio(o,actx.sampleRate);else o.fill(0);};
+    node.onaudioprocess=e=>{const o=e.outputBuffer.getChannelData(0);if(mach&&!uiPaused&&!muted&&!scr&&AI.phase!=='search')sndPlay(o,actx.sampleRate);else{o.fill(0);sndQ.length=0;}};
     node.connect(actx.destination);}catch(e){}
 }
 
@@ -1344,7 +1367,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=49;
+const APP_VERSION=50;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -1841,7 +1864,7 @@ function aiTick(){ // banner + status, once per screen refresh
   else if(AI.phase==='replay')aiBanner('AI ▸ '+AI.solvedMsg);
   else if(AI.phase==='wait')aiBanner(AI.demo?'PERFECT DEMO ▸ STARTING…':'AI ▸ WAITING FOR THE NEXT LEVEL');
 }
-window.__pacdbg=()=>({hs:mach&&mach.__hsDone?hsRead():null,hsSaved,phase:AI.phase,lastDir:AI.lastDir,ti:AI.ti,on:AI.on,e00:mach&&mach.ram[0xE00],e04:mach&&mach.ram[0xE04],cred:mach&&mach.ram[0xE6E],coinFrames,s1Frames,paused:uiPaused,scr:scr&&scr.kind,ne:neCur&&neCur.l?neCur.l.map(i=>LETTERS[i]).join("")+":"+neCur.i:null,demoSeen,pc:mach&&mach.cpu.pc});
+window.__pacdbg=()=>({hs:mach&&mach.__hsDone?hsRead():null,hsSaved,phase:AI.phase,lastDir:AI.lastDir,ti:AI.ti,on:AI.on,e00:mach&&mach.ram[0xE00],e04:mach&&mach.ram[0xE04],cred:mach&&mach.ram[0xE6E],coinFrames,s1Frames,paused:uiPaused,sq:sndQ.length,sw:!!sndWave,scr:scr&&scr.kind,ne:neCur&&neCur.l?neCur.l.map(i=>LETTERS[i]).join("")+":"+neCur.i:null,demoSeen,pc:mach&&mach.cpu.pc});
 // ---------------- TAKEOVER (real-time look-ahead player) ----------------
 let tkWorker=null;
 function tkStop(msg){if(tkWorker){try{tkWorker.terminate();}catch(e){}tkWorker=null;}
@@ -2093,7 +2116,7 @@ function loop(t){
   acc+=t-last;last=t;if(acc>200)acc=FRAME;
   aiTick();
   if(mach&&scr){drawArcadeScreen();acc=0;}
-  else if(mach&&!uiPaused&&AI.phase!=='search'){let n=0;const F=FRAME/opts.speed;updateGod();mach.inp.dsw=dipValue();while(acc>=F&&n<8){updateInputs();if(AI.phase==='search'||AI.stall)break;mach.frame();hsFrame();acc-=F;n++;}
+  else if(mach&&!uiPaused&&AI.phase!=='search'){let n=0;const F=FRAME/opts.speed;updateGod();mach.inp.dsw=dipValue();while(acc>=F&&n<8){updateInputs();if(AI.phase==='search'||AI.stall)break;mach.frame();sndPush();hsFrame();acc-=F;n++;}
     if(AI.phase!=='search'){const fb=mach.fb;for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x++)out32[ro+x]=fb[(223-x)*288+y];}
     present();}}
   else acc=0;
