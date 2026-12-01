@@ -191,7 +191,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 46</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 47</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1319,7 +1319,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=46;
+const APP_VERSION=47;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -1593,6 +1593,15 @@ const RB=(()=>{
 })();
 window.__robot=RB;
 let robotVisible=false;
+// ---- keep the phone awake while the AI is playing (Screen Wake Lock) ----
+// The system drops the lock whenever the app is hidden, so it is asked for again on return.
+let wakeLock=null,wantWake=false;
+async function wakeOn(){wantWake=true;if(wakeLock||!('wakeLock' in navigator)||document.visibilityState!=='visible')return;
+  try{wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>{wakeLock=null;});
+    if(!wantWake){wakeLock.release();wakeLock=null;}}catch(e){wakeLock=null;}}
+function wakeOff(){wantWake=false;if(wakeLock){wakeLock.release().catch(()=>{});wakeLock=null;}}
+document.addEventListener('visibilitychange',()=>{if(wantWake&&document.visibilityState==='visible')wakeOn();});
+window.__wake=()=>({want:wantWake,held:!!wakeLock,supported:'wakeLock' in navigator});
 const pick=a=>a[Math.random()*a.length|0];
 const RBEV={blue:0,eaten:0,dead:0,dots:0,level:-1,fruit:0,score:0,closeT:0};
 const LINES={
@@ -1621,6 +1630,7 @@ function robotEvents(){
 function robotUpdate(show,gameDir){
   const panel=document.querySelector('.panel-joy');
   if(show!==robotVisible){robotVisible=show;panel.classList.toggle('ai-on',show);
+    if(show)wakeOn();else wakeOff();
     if(show){RB.snap('N');RB.start();RBEV.level=-1;RB.say(pick(LINES.start),true);}else{RB.stop();for(const k in arrows)arrows[k].classList.remove('lit');}}
   if(!show)return;
   robotEvents();
