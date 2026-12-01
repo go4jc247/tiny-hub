@@ -6,7 +6,7 @@
  "start_url": "./pacman-emulator.html",
  "scope": "./",
  "display": "standalone",
- "orientation": "portrait",
+ "orientation": "any",
  "background_color": "#000000",
  "theme_color": "#000000",
  "icons": [

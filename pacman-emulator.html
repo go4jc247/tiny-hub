@@ -69,6 +69,23 @@ html,body{height:100%;overflow:hidden;background:#000 !important;color:#fff;font
 .lifebtn{bottom:calc(112px + env(safe-area-inset-bottom));filter:drop-shadow(0 0 4px rgba(255,80,110,.6))}
 .skipbtn{bottom:calc(160px + env(safe-area-inset-bottom));color:#ffce1f;filter:drop-shadow(0 0 4px rgba(255,206,31,.5))}
 .sndbtn:active,.coinbtn:active,.lifebtn:active,.skipbtn:active{transform:scale(.9)}
+/* ---------- LANDSCAPE: the maze stays at the phone's top edge (left or right), controls take the other side ---------- */
+html.land #topcap{display:none}
+html.land .cabinet{flex-direction:row;padding-top:0;height:100dvh}
+html.land-r .cabinet{flex-direction:row-reverse}
+html.land .screen{height:100dvh;align-items:center;padding:0 6px}
+html.land-l .screen{padding-left:max(6px,env(safe-area-inset-left))}
+html.land-r .screen{padding-right:max(6px,env(safe-area-inset-right))}
+html.land .screenwrap{width:min(60vw,calc((100dvh - 10px - var(--bot)) * 224 / 288))}
+html.land .deck{min-height:0;height:100dvh;border-top:0;justify-content:center;gap:28px;padding:12px 12px calc(12px + var(--bot)) 12px}
+html.land-l .deck{border-left:3px dotted #ffce1f;padding-right:calc(66px + env(safe-area-inset-right))}
+html.land-r .deck{border-right:3px dotted #ffce1f;padding-left:calc(66px + env(safe-area-inset-left))}
+html.land-l .sndbtn,html.land-l .coinbtn,html.land-l .lifebtn,html.land-l .skipbtn{right:calc(16px + env(safe-area-inset-right))}
+html.land-l .fx{right:calc(10px + env(safe-area-inset-right))}
+html.land-r .sndbtn,html.land-r .coinbtn,html.land-r .lifebtn,html.land-r .skipbtn{right:auto;left:calc(16px + env(safe-area-inset-left))}
+html.land-r .fx{right:auto;left:calc(10px + env(safe-area-inset-left))}
+html.land .sndbtn{bottom:calc(16px + var(--bot))}html.land .coinbtn{bottom:calc(64px + var(--bot))}
+html.land .lifebtn{bottom:calc(112px + var(--bot))}html.land .skipbtn{bottom:calc(160px + var(--bot))}
 .sndbtn svg,.coinbtn svg,.lifebtn svg,.skipbtn svg{width:100%;height:100%;display:block}
 .takebtn{position:absolute;left:-12px;bottom:-12px;z-index:8;pointer-events:auto;width:52px;padding:0;background:none;border:0;cursor:pointer;touch-action:none;display:flex;flex-direction:column;align-items:center;gap:1px;-webkit-touch-callout:none}
 .takebtn .ring{position:relative;width:36px;height:36px;border-radius:50%;background:conic-gradient(#7bff9b calc(var(--p,0)*1turn),rgba(25,231,231,.25) 0);padding:3px;filter:drop-shadow(0 0 4px rgba(25,231,231,.5))}
@@ -191,7 +208,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 48</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 49</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1104,6 +1121,14 @@ function fixTopGap(){
   const sl=document.getElementById('gapSlider');if(sl){sl.value=gap;document.getElementById('gapVal').textContent=gap+'px'+(mode==='auto'?' (AUTO)':'');}
   const b=document.getElementById('sGap');if(b)b.textContent='TOP GAP: '+(mode==='auto'?'AUTO':'MANUAL');
 }
+// which way is the phone turned? the maze goes on the side where the phone's top edge now is
+function fixOrientation(){
+  const land=innerWidth>innerHeight;let topLeft=true;
+  if(typeof window.orientation==='number')topLeft=window.orientation!==-90;          // iOS: 90 = top edge on the left
+  else if(screen.orientation&&typeof screen.orientation.angle==='number')topLeft=screen.orientation.angle!==270;
+  const c=document.documentElement.classList;c.toggle('land',land);c.toggle('land-l',land&&topLeft);c.toggle('land-r',land&&!topLeft);}
+fixOrientation();addEventListener('resize',fixOrientation);addEventListener('orientationchange',()=>{fixOrientation();setTimeout(fixOrientation,300);});
+if(screen.orientation&&screen.orientation.addEventListener)screen.orientation.addEventListener('change',fixOrientation);
 fixTopGap();addEventListener('resize',fixTopGap);addEventListener('orientationchange',()=>setTimeout(fixTopGap,300));
 
 const cv=$('game'),ctx=cv.getContext('2d'),img=ctx.createImageData(224,288),out32=new Uint32Array(img.data.buffer);
@@ -1319,7 +1344,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=48;
+const APP_VERSION=49;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
