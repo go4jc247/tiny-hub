@@ -191,7 +191,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 40</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 41</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1319,7 +1319,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=40;
+const APP_VERSION=41;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -1480,8 +1480,16 @@ const RB=(()=>{
   // from the robot's real size on screen, so the ball lands exactly where the knob would be
   let D=59;const TARGET={N:C,U:[0,0],D:[0,0],L:[0,0],R:[0,0]};
   function measure(){const w=svgEl.getBoundingClientRect().width;if(w>0)D=THROW*1254/w;
-    TARGET.U=[C[0],C[1]-D];TARGET.D=[C[0],C[1]+D];TARGET.L=[C[0]-D,C[1]];TARGET.R=[C[0]+D,C[1]];}
-  measure();
+    TARGET.U=[C[0],C[1]-D];TARGET.D=[C[0],C[1]+D];TARGET.L=[C[0]-D,C[1]];TARGET.R=[C[0]+D,C[1]];
+    if(w>0&&w!==measW){measW=w;HAND_TILT=fixedTilt();}}
+  // A real joystick never twists, so the hand keeps ONE fixed angle on screen at every spot; the wrist
+  // bends instead. That angle is the smallest tilt that lets him reach all five spots (with the torso
+  // lean that goes with each), plus a little spare reach.
+  let measW=0,HAND_TILT=0;
+  function toTorso(pt,ld){const la=ld[0],ty=ld[1],r=-la*Math.PI/180,px=pt[0]-HIP[0],py=pt[1]-ty-HIP[1];
+    return [HIP[0]+px*Math.cos(r)-py*Math.sin(r),HIP[1]+px*Math.sin(r)+py*Math.cos(r)];}
+  function fixedTilt(){let t=0;for(const k of ['N','U','D','L','R']){const ld=[LEAN[k][0],LEAN[k][1]+4]; // +4: deepest breath
+      for(const b of [ld,[ld[0],ld[1]-8]]){const loc=toTorso(TARGET[k],b);t=Math.min(t,tiltFor(loc,-b[0]));}}return t-3;}
   const LEAN={N:[0,0],U:[0,-5],D:[0,5],L:[-1.8,0],R:[1.8,0]},HIP=[690,1045];
   const S=[458,770],E=[347,665],W=[285,515],B=[351,359];
   const l1=Math.hypot(E[0]-S[0],E[1]-S[1]),l2=Math.hypot(W[0]-E[0],W[1]-E[1]);
@@ -1533,13 +1541,14 @@ const RB=(()=>{
     G.ant.setAttribute('transform',rot(Math.max(-12,Math.min(12,antA)),[700,358]));
     const r=-la*Math.PI/180,px=ball[0]-HIP[0],py=ball[1]-ty-HIP[1];
     const loc=[HIP[0]+px*Math.cos(r)-py*Math.sin(r),HIP[1]+px*Math.sin(r)+py*Math.cos(r)];
-    const tilt=tiltFor(loc,-la);const c=solve(loc,tilt-la);
+    const c=solve(loc,HAND_TILT-la);      // fixed hand angle on screen; shoulder, elbow and wrist do the work
     G.armL.setAttribute('transform',rot(c[0],S));G.fore.setAttribute('transform',rot(c[1],E));G.hand.setAttribute('transform',rot(c[2],W));
     G.armR.setAttribute('transform',rot(Math.sin(t*1.1)*2,[903,792]));
     requestAnimationFrame(frame);}
+  measure();   // first measurement once everything above exists
   return {setDir,start(){if(running)return;running=true;last=0;requestAnimationFrame(frame);},stop(){running=false;},
           snap(d){measure();dir=d;path=null;ball=[...TARGET[d]];lean=[...LEAN[d]];lv=[0,0];if(txt)txt.textContent=SAY[d];},
-          reach(){return D;},moving(){return !!path;},ballAt(){const c=document.querySelector('#rb-hand circle');const b=c.getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2];}};
+          reach(){return D;},moving(){return !!path;},tilt(){return HAND_TILT;},ballAt(){const c=document.querySelector('#rb-hand circle');const b=c.getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2];}};
 })();
 window.__robot=RB;
 let robotVisible=false;
