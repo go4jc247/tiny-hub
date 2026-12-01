@@ -191,7 +191,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 45</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 46</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1319,7 +1319,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=45;
+const APP_VERSION=46;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -1521,10 +1521,11 @@ const RB=(()=>{
   // head turn: -1 = looking left (profile), 0 = back of head, +1 = looking right (mirrored profile)
   const faceEar=q('faceEar');
   // head turn like a real neck (max 90 deg, never round the back): -1 = looking left, 0 = straight ahead, +1 = looking right.
-  // The visor comes into view from the side he turns to; the far ear swings in toward the middle.
+  // The visor comes into view from the side he turns to; the ear on THAT side swings back toward the middle
+  // (the other ear swings round to the front, out of sight).
   function headTurn(s){const a=Math.abs(s),turned=a>0.08;face.style.display=turned?'':'none';for(const e of backBits)e.style.display=turned?'none':'';
     if(!turned)return;const k=Math.min(1,(a-0.08)/0.92),e=k*k*(3-2*k);
-    const vdx=(-(1-e)*150).toFixed(1),edx=((1-e)*195).toFixed(1),m=s<0?'':'translate(1392 0) scale(-1 1) ';
+    const vdx=(-(1-e)*150).toFixed(1),edx=(-(1-e)*310).toFixed(1),m=s<0?'':'translate(1392 0) scale(-1 1) ';
     faceIn.setAttribute('transform',m+`translate(${vdx} 0)`);faceEar.setAttribute('transform',m+`translate(${edx} 0)`);}
   // dance head pattern: left, straight ahead, right, straight ahead (quick turn, then hold)
   function headPattern(sec){const T=[-1,0,1,0],q=0.75,i=Math.floor(sec/q),u=(sec-i*q)/0.3,from=T[(i+3)%4],to=T[i%4];
