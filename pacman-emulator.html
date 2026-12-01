@@ -208,7 +208,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 52</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 54</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -239,6 +239,7 @@ this phone, so you only do it once.</div>
   <div class="set-title">AI MODE</div>
   <button class="set-btn" id="aiOn">AI PLAY: OFF</button>
   <button class="set-btn" id="aiTake">TAKE OVER MY GAME</button>
+  <div class="ai-row"><button class="set-btn cyan" id="aiSoT">TARGET: NEW LEVEL</button><button class="set-btn" id="aiSoGo">SEARCH ONLY</button></div>
   <button class="set-btn cyan" id="aiHunt">AFTER SOLVING: PLAY IT</button>
   <button class="set-btn cyan" id="aiWatch">SHOW SEARCH: ON</button>
   <div class="ai-row"><button class="set-btn" id="aiProve">PROVE IT</button><button class="set-btn" id="aiDemo">PERFECT DEMO</button></div>
@@ -657,7 +658,7 @@ function PacAI(m,opt){
   const rand=opt.random||Math.random;
   // ---------------- reading the game ----------------
   const vt=(a,b)=>r[0x40+(b-0x20)*32+(a-0x20)];
-  const inMaze=(a,b)=>a>=0x22&&a<=0x3E&&b>=0x1E&&b<=0x3D;
+  const inMaze=(a,b)=>a>=0x22&&a<=0x3E&&b>=0x20&&b<=0x3B;   // columns 1E-1F and 3C-3D are off the playfield (tunnel mouths only)
   const TUN=0x2F;
   const walk=(a,b)=>inMaze(a,b)?vt(a,b)<0xC0:(a===TUN&&b>=0x1A&&b<=0x41);
   const wrapB=b=>b<0x1A?0x41:b>0x41?0x1A:b;
@@ -720,7 +721,7 @@ function PacAI(m,opt){
   const wanderLimit=()=>{const f=frightTime();if(f<=0)return P.WANDER_BASE;return Math.min(1500,Math.round(P.WANDER_BASE*Math.sqrt(360/Math.max(1,f))));};
 
   // ---------------- per-universe bookkeeping (travels inside every snapshot) ----------------
-  function freshVars(){return {frame:0,joy:NONE,lastTile:'',pills:pillsLeft(),ready:allReady(),prevFright:fright(),maxEaten:0,
+  function freshVars(){return {xp:-1,frame:0,joy:NONE,lastTile:'',pills:pillsLeft(),ready:allReady(),prevFright:fright(),maxEaten:0,
     prevEaten:eatenThisPill(),prevFruit:fruitOn(),prevScore:score(),prevDots:dots(),fruitsSpawned:0,fruitsEaten:0,pillsEaten:0,
     lastProgress:0,popClock:0,chaseBest:99,chaseStall:0,chaseEaten:0,eatPending:false,
     lure:null,fruitAge:0};}
@@ -776,6 +777,13 @@ function PacAI(m,opt){
   function check(main){
     const f=V.frame;
     if(r[0xDA5]!==0&&!opt.god)return 'died';
+    // CROSSOVER GLITCH: the arcade only catches Pac-Man when he and a ghost are on the SAME tile, so if
+    // they swap tiles on the same frame while meeting head-on they pass through each other. A real
+    // player can't count on that, so a line that survives a dangerous ghost this way is not accepted.
+    {const pa=r[0xD39],pb=r[0xD3A],pk=pa*256+pb;
+      if(V.xp>=0&&pk!==V.xp)for(let i=0;i<4;i++){if(!gOut(i)||gBlue(i)||gEyes(i))continue;
+        const gk=r[0xD31+2*i]*256+r[0xD32+2*i];if(gk===V.xp&&V['xg'+i]===pk&&!opt.god)return 'passed through a ghost (crossover glitch)';}
+      V.xp=pk;for(let i=0;i<4;i++)V['xg'+i]=r[0xD31+2*i]*256+r[0xD32+2*i];}
     const fr=fright();
     const pl=pillsLeft();
     let ate=false;
@@ -986,7 +994,47 @@ function PacAI(m,opt){
 // tape <-> compact string: one letter per run (R D L U, '.' = no input) followed by its base-36 length
 function tapeEncode(t){let s='',i=0;while(i<t.length){const c=t[i]===255?'.':'RDLU'[t[i]];let n=1;while(i+n<t.length&&t[i+n]===t[i])n++;s+=c+(n>1?n.toString(36):'');i+=n;}return s;}
 function tapeDecode(s){const out=[];let i=0;while(i<s.length){const c=s[i++];const v=c==='.'?255:'RDLU'.indexOf(c);let j=i;while(j<s.length&&/[0-9a-z]/.test(s[j]))j++;const n=j>i?parseInt(s.slice(i,j),36):1;i=j;for(let k=0;k<n;k++)out.push(v);}return Uint8Array.from(out);}
-const api={PacAI,DIRS,GOD_PATCH,tapeEncode,tapeDecode};
+// EARLY TURNS (cornering like a person): when the joystick changes to a new direction at a fork,
+// move that push earlier, to a random point 20-80% of the way along the stretch of solid wall on the
+// side he is turning toward. Pushing into solid wall does nothing in the arcade, so the game plays out
+// exactly the same; every changed line is re-played and compared frame by frame, and any push that
+// would change even one frame is put back where it was.
+function earlyTurns(m,snap,tape,seed){
+  const r=m.ram,keep=m.save();let s=(seed>>>0)||7;const rnd=()=>{s=(s*1103515245+12345)&0x7fffffff;return s/0x80000000;};
+  const setJ=j=>{m.inp.in0=j===255?0xFF:(0xFF&~DIRS[j].bit);m.inp.in1=0xFF;};
+  const vt=(a,b)=>r[0x40+(b-0x20)*32+(a-0x20)],inMaze=(a,b)=>a>=0x22&&a<=0x3E&&b>=0x20&&b<=0x3B;
+  const walk=(a,b)=>inMaze(a,b)?vt(a,b)<0xC0:false;
+  function trace(t){m.load(snap);const T=new Array(t.length);for(let i=0;i<t.length;i++){T[i]=r[0xD39]*256+r[0xD3A]+(r[0xD30]<<16);setJ(t[i]);m.frame(true);}
+    T.end=r[0xD39]*256+r[0xD3A]+'|'+r[0xE80]+','+r[0xE81]+','+r[0xE82]+'|'+r[0xE0E]+'|'+r[0xE13]+'|'+r[0xDA5];return T;}
+  const base=trace(tape);
+  // candidate pushes
+  const moves=[];let prevChange=0;
+  for(let k=1;k<tape.length;k++){const d=tape[k],c=tape[k-1];if(d===c)continue;
+    if(d<4&&c<4&&d!==REV(c)){
+      let j=k-1;while(j>prevChange){const t=base[j],a=(t>>8)&255,b=t&255,mv=t>>16;
+        if(mv!==c||!inMaze(a,b)||walk(a+DIRS[d].da,b+DIRS[d].db))break;j--;}
+      const st=j+1,n=k-st;if(n>=3){const at=st+Math.round((0.2+0.6*rnd())*n);if(at<k)moves.push({at,k,d});}}
+    prevChange=k;}
+  let out=tape.slice();const apply=mv=>{for(let i=mv.at;i<mv.k;i++)out[i]=mv.d;};
+  // in the side tunnel there is nothing to steer: any up/down push there is replaced by the way he is going
+  for(let i=0;i<out.length;i++){const t=base[i],a=(t>>8)&255,b=t&255,mv=t>>16,j=out[i];
+    if(a===0x2F&&!inMaze(a,b)&&j<4&&(j&1)!==(mv&1))out[i]=mv;}
+  const clean=out.slice();
+  for(const mv of moves)apply(mv);
+  for(let guard=0;guard<400&&moves.length;guard++){
+    const T=trace(out);let bad=-1;for(let i=0;i<T.length;i++)if(T[i]!==base[i]){bad=i;break;}
+    if(bad<0&&T.end===base.end){m.load(keep);return {tape:out,moved:moves.length};}
+    if(bad<0)bad=T.length;
+    let w=-1;for(let q=0;q<moves.length;q++)if(moves[q].at<=bad)w=q;          // latest push at or before the first difference
+    if(w<0){break;}
+    const mv=moves.splice(w,1)[0];for(let i=mv.at;i<mv.k;i++)out[i]=clean[i];}
+  m.load(keep);
+  const T=trace(out);m.load(keep);
+  if(T.end===base.end&&T.every((x,i)=>x===base[i]))return {tape:out,moved:moves.length};
+  const T2=trace(clean);m.load(keep);
+  if(T2.end===base.end&&T2.every((x,i)=>x===base[i]))return {tape:clean,moved:0};
+  return {tape:tape.slice(),moved:0};}
+const api={PacAI,DIRS,GOD_PATCH,tapeEncode,tapeDecode,earlyTurns};
 if(typeof module!=='undefined')module.exports=api;else root.PacAIlib=api;
 })(typeof window!=='undefined'?window:this);
 
@@ -1008,7 +1056,7 @@ function PacTakeover(m,opt){
   let seed=(opt.seed>>>0)||12345;const rnd=()=>{seed=(seed*1103515245+12345)&0x7fffffff;return seed/0x80000000;};
   // ---- reading the game ----
   const vt=(a,b)=>r[0x40+(b-0x20)*32+(a-0x20)];
-  const inMaze=(a,b)=>a>=0x22&&a<=0x3E&&b>=0x1E&&b<=0x3D;
+  const inMaze=(a,b)=>a>=0x22&&a<=0x3E&&b>=0x20&&b<=0x3B;   // columns 1E-1F and 3C-3D are off the playfield (tunnel mouths only)
   const walk=(a,b)=>inMaze(a,b)?vt(a,b)<0xC0:(a===0x2F&&b>=0x1A&&b<=0x41);
   const wrapB=b=>b<0x1A?0x41:b>0x41?0x1A:b;
   const pac=()=>[r[0xD39],r[0xD3A]];
@@ -1039,6 +1087,12 @@ function PacTakeover(m,opt){
     for(let h=0;h<q.length;h++){const [x,y,d0]=q[h];if(isT(x,y))return d0;
       for(const d of exits(x,y)){const nx=x+DIRS[d].da,ny=wrapB(y+DIRS[d].db);const k=IDX(nx,ny);if(seen[k])continue;if(avoidR&&nearG(nx,ny))continue;seen[k]=1;q.push([nx,ny,d0]);}}
     return -1;}
+  // crossover glitch: Pac-Man and a dangerous ghost swap tiles in one frame and pass through each other.
+  // It looks like cheating, so the look-ahead treats it exactly like being caught.
+  const gk=i=>r[0xD31+2*i]*256+r[0xD32+2*i];
+  const danger=i=>r[0xDA0+i]===1&&!r[0xDA7+i]&&!r[0xDAC+i];
+  function crossed(prevP,prevG){const pk=r[0xD39]*256+r[0xD3A];if(pk===prevP)return false;
+    for(let i=0;i<4;i++)if(danger(i)&&gk(i)===prevP&&prevG[i]===pk)return true;return false;}
   const setJoy=d=>{m.inp.in0=d<0?0xFF:(0xFF&~DIRS[d].bit);};
 
   // ---- rollout: play `d` now, then a policy, for up to H frames ----
@@ -1051,8 +1105,9 @@ function PacTakeover(m,opt){
           if(o.length===1)joy=o[0];
           else if(variant===0){const g=towardTarget(a,b,o,2);joy=g>=0?g:(towardTarget(a,b,o,0)>=0?towardTarget(a,b,o,0):o[0]);}
           else {const g=rnd()<0.6?towardTarget(a,b,o,2):-1;joy=g>=0?g:o[(rnd()*o.length)|0];}}}}
+      const pP=r[0xD39]*256+r[0xD3A],pG=[gk(0),gk(1),gk(2),gk(3)];
       setJoy(joy);m.frame(true);stats.simFrames++;
-      if(dead()){died=true;break;}
+      if(dead()||crossed(pP,pG)){died=true;break;}
       if((t&7)===0&&playing()){const [a,b]=pac();const D=distMap(a,b);minG=Math.min(minG,nearestGhost(D));}
       if(!playing()&&r[0xE0E]>=244)break;     // level cleared inside the look-ahead
     }
@@ -1367,7 +1422,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=52;
+const APP_VERSION=54;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -1725,8 +1780,12 @@ const AI_LIB_KEY='pacemu-ai-lib';
 let aiLib={};try{aiLib=JSON.parse(localStorage.getItem(AI_LIB_KEY)||'{}');}catch(e){aiLib={};}
 // Built-in solutions (normal difficulty, levels 1-7), each proven from a cold boot on the real ROM.
 // They're joystick inputs only. A saved line replaces a built-in one only when it's faster.
-const AI_BUILTIN={"N1":{"t":"LzDnRoDnR3fUoL15UoLnDnLnDnLkUlLkUlLmDnL15DnR3cUlRlUlRlUnLnUmL1wDkRoDnL18UnR1cDkR20U3kR16UoL4wUxL15D1lR12U26R24DkRlD23RiU1rDRjDjR25D8U8DgR21D18LkDkR39U1xLkDkL1wDkLkU2vL10UlR15UtR1eDwLkDkRlDkLkD18R1xUlR25U8R8UgR1cU1xR4dDkL10UnR11UxL2eDtL1oU1tDLwDiR41D4jR19UlL18U19L1oD8U8D8L1cD18L1aDnLkUlLkUlR1xDkR1tDnLfDkLiU3vLiDiL1oDiR5L27U1xDtR3cUlR19U19R1hU8RgD8R1cD2kLkU36LdU27R2lD14LiU5D1lLbD22R2pUiRjUlRlU4wL18DsRlDmLn","f":7038,"s":14800,"tries":11600,"at":1795999160376},"N2":{"t":"LwDlRmDkRmUmRlUmRmDkR12DlL5fUmR12U1aR1aDlRiUmRmUjL1pDiLiU19RkUjR14UjRmUlRmUuL19DtLlUtL1aDsL13UdDbR4qDkRkD25UgLhUiL21DjLzUlR54DkL11D19LjDiL1oDiRjDiR1rU34RxUjLwD1rLiD13LiDiL1rUiL10DlU22RvU12R25LeD11L1xR8DhRiDhR24DhL21UjRcUkLdUjR1iUjR1qUiRjU14RxUjL1hDiLiDiL13D13R1qUiRjD13R1xDkU25L2jD1zU9LjU1mLhUhR25UiRiUoL11DpR24DiLwUiRxDiLwUjLhDiLiDiL13DiLhU1vR5hUdDbL4nDhLhDhL11D38L25U3lL10D1cRxUiR2wUqR11D1cLwD2aRxDiLbDd","f":6483,"s":15200,"tries":10097,"at":1796006261922},"N3":{"t":"LwDlRmDkRmUmRlUmRmU3bR12UlL1qDkLlDjLiUiLlUmR2jD1rLiDhL1pDiRlDlR1sU2wRxUjLwUtR1tD2fL2hU2aL16D2eLhUrL18DtR2eDhLiDiL13DiLiU1aL11UlR12DkLwUjRxD3pR2zDkR12DkL2zUjLiUiRjUjLiUjR1pDiLlDlRiDiLiDiR23UjLwUjL2vU1pRjD13L2dDkRfDkLcD21U9RxU5iL30D7L1lD13L15DiL1pU2wLwUiRxUqR14DpL13D1oRjDiR1pDiRjD13RiUlReLaDhL23U2oLhU26DfLhDhLhUiL2mD13LwDiR30UiRjUjRiDiRjUjRcUlL1mUjL1oUjLiU2iR14DpL2fUdD2jR1zL9UiR2fDhLuU2yRs","f":6434,"s":15600,"tries":12912,"at":1796014578899},"N4":{"t":"LwDlRmDkRmUmRlUmRmDkR12DlL2eUiRjUjLkUlR1aDlLiDiLiDiL2yUmR12U1aRlUkR1pUjRjU1aR11UmL11UuR22D1eL40U4jL16DsR1aD1pLhUjL13UjLlUlLlUuR1aDtLlDiRjDiRiUjRmUlRjD1oLiD13RjU19LiDiL1pUjLiU2rR14DpL13D30R16DlLiDhRjDiRjUjRjUiLiUjR14D13RjUrRcLbD22L22U24L4fU2vL10U12D28U7RzD3jU9RiDhR1oLUhR2cD3gL1pUjL13DiRjDhRjDiRjUjRjUiRjUjR11DkLbDiLiUiL2vDiLiUrLcRaDhL1nRlUiR26D22RiDhR4bUjLwUjL13UjR14U14LiUiL1pD1oL1mDkRcDiLaDiR2pUjRiUjL2aU4aL10D5","f":6355,"s":15600,"tries":15301,"at":1796015172462},"N5":{"t":"LtDjRkDjR2tUkLyUkLjDjLjDjLgUhLgUhRhUjL15DjR2sU1sLhDgL1jUhLgD16RhUhR1jDgRkU27RzUkLyUrL15DqR16D3qRuDgL2eUhLgUhLgDiLyDjR2qUhRhUhLgUjR13DgL2lUhRhU10LgU15LyUkR1lDjRjDhLgD1jLgDzLtDgR1wUhLgUhRhUhLgUhR1kDgLgDgRhDgLgDgLgUhLgUhR22UhLgU1jLgUhRkUkL27UqR16DrL10D36R2mU1jR1dD6R1gD10R10DgL10UhRhUhR1jDgRhDgLgDgLgDgR1wUhLtU10LzDgL1jUhLxDjUhR8fDgR1jU1kLgUhL1jDgLgU29R10DnLgDgRhDgR10DgRhD22RuDgL2eUhLgUhLgUhR10DgLzDgLgUjLbUhRuU3bR10DmLgDgRhDgR10DgRhDzLzDgR10DgRuDgL1vUhRhUhL22UhRhUhR1jDgRhDzRhUjRcLbDgLgUhL97DgLgUhLaUhRuDgR2lU3vLzDmL1jUnR10DmR1kD2lLzDgL10DgRhDgRhUhRhUhRhUhRxDjLaDgRaDgL4dUhRaUhLaUhR1dU1jRhUhLgUhLgUnR10DmLgDgRhDgRhUhRhUhRhDgRuUhLtDgRuUvDbL2dDgR3kL8D10L23DzRhU3bRyDoL3hUnR10DnL2oU26DeRuD8hLtDgR1wUhLgUhLgDgLgUhLaUhRtU3cLx","f":10588,"s":16000,"tries":20686,"at":1796015536820},"N6":{"t":"LtDjRkDjRkUkRkUjRkU3nLjDjLjDhRhDgRhU2cL15DrL15DjRkDhLgDzR1jUhRhU10RxUkLyUnLzDnR12UnR5zD3zL6uDjLyUkRzUrR16DqLzUoR10DnLzDgLtUhRuDgLtUuDbR2zDgRhDgLgDgLgD1rRrL27U74R10DmL10UoLxDpRuUnLtDmRuD2lL1kDiUbD1tRbD27RkU25R1yL7U10LtUhRtD33RhDgR1jDgRkU10R17DcR7U6R1mDgR1jDgRhU10R1pU7R1lDgR1kDgR1hDjUhL1cU23L34DgL4oDgRbDgLaDjR4zUkLbUkRcUhLtDgL11UkR13D11RxDgL2eUhLgUhRhUjLc","f":5790,"s":16000,"tries":8503,"at":1796015815675},"N7":{"t":".LsDjRkDjR2tUkLyUkLjDjLjDjLgUhLgUhRhUjL15DjR2sU1sLhDgL1jUhLgD16RhUhR1jDgRkU27RzUkLyUrL15DqR16D1lLgUhLgUhRkUkRhUoL10DnL14DjRkDhR10DzL1iDgLgDgR1kUjR13DgL22DgRhDgL26UjRzU13RhUhR1kDgRhDzRuDgL1vUhRhUhL22UhRhU10LgU15LyUkRzD1lRhDgR1jDgLgDgR10UhLgU10RhD1jL2lU1kRhDzLgU10L16U6D7L1fDzLzDgR10U1kLgUhLzUhLgUhLiUqR16DrLgDgRhDgLgD1jLgU10L1cD7L1fD1iL2lUhR10DgLzDgLtDgR1wUhLgUhR23UhR2eDiLeDjLgU48L45DgL1iUhR10DgLgDgRhDgRhUhRhUhRhDgRtDgL2fUhLgUhLgU3vR10DnR1jD1iLgDgL1jUhLgD10L1tDiUhR2fU46L4nU29LzDnR10UnLzDnR10UoL10DnR10UnLzDnR10D1jLgDgL1iDgL1cDgRcDjLaDgR2fUhRhUhRhU3vL10DnL1iUnR10DnLzUnR10DnR1kD2lRuDgL9DgLgU4eR1dDsLaR1sDgL2cU4jLzDmL1jUnR10DmL26UbD1zR2jD22LtU2vRs","f":9600,"s":16600,"tries":26952,"at":1796016384110}};
-function aiMergeBuiltin(){for(const k in AI_BUILTIN){const b=AI_BUILTIN[k];if(!aiLib[k]||b.f<=aiLib[k].f)aiLib[k]=Object.assign({builtin:true},b);}}
+const AI_BUILTIN={"N1":{"t":"LeDuRlDwR1gU2iL1aUcLqDxLcDnLrUmLdUnLmDjLwD18R37UmRnUbRnUqLoUsLkD1oRkDqLpU1dRmD18R1aU3eR1kU1aL3yU1gLzD22RkU1lR2eD1dRkD23RlU20DRcD9R1hD15R2jDpL11DmR2pU1wL16DhL12D1gLqU29L16U12RnUxR1eDtLyDfRmDsLaDzR1eU1dR1kU11R1fU1cR55DsLsU12RgU14L25D11L1gU2nDL8DuR2qD5rRqU1bL15UxL3aD1eL17D13LoUmLmUhR17D18R1eD16LiDdLrU1pL2jDiLjD1rReL1wU28DlR3dUdR1hUgR1bU16R12D2pL19U3iL3UvR3dD1yL7UgD1lL3D1iR34UiRkUnRjU4nLtD1bRtDgL12","f":7038,"s":14800,"tries":11600,"at":1795999160376},"N2":{"t":"LkDqRcDlRwUiRfUpRjDqRiD10L3wU28R13U18RlD17RnUjRpUhLuD1qLaUjR1bUqRzUcRfUoRjUvLsD18LyUjL1aDvL1hUdD5R4nDeRhD2nUgLaU9L1jD12LlU18R4wDjLjD1aL12DhLsD1hRkDhR12U3bR11U18LlD15L18DzLtD8L16U11LjD1eU1sRmUqR30L7DsL2dR4DaRtDcR1yDjL2aUaRgUfLfUgR1hUvRqU12RmUpR11UzL1fDfLvD7LkD1hR1cUyRkD13R2aDkU11L1uD3sU4LeU16L10UfR2eU7RlUgLpD14R1zDtLmUqRmDtLeUxLiDiLgDmLvDmLlUpR6xUdD5L4hDiLfDfLvD1hL2qU4sL12D1pRoUkR2vUmRwD1qLcD25R14DxLeDl","f":6483,"s":15200,"tries":10097,"at":1796006261922},"N3":{"t":"L5D10RhDuRfUqRiUhRsU37R14UoL1oDjLjDmLkUhLmUnR2iDmL1kDkLvD1gRdDpR1hU2yR16UnLhUwR2cDwL3eU2wLgD1aL1yUvLlD1dR1nD1eLbDoLqDqLhUpL1aUzRzDmLhUyR19D3bR30DqRcD1bL2vUhLfUpRaUpLtU8R10D16LfDwRcDiLkDnR1iUyLyUcL2fU27RpDhL38D7RoDaLhD2aU4RoU5aL4gD17L15DzL1eU2tL12UwRkUvRrDyL1aDpR1jDkRnD1dRjDmR12UjRtL6D7LrU45LfU2hD7LpD9LdUmL20D12LzDxR35UeRhUiRlDgRlUvR3UiL1pUgL17UzLvU22RqD11L2xUdD29R29L3UoRnD1zLjU32R19","f":6434,"s":15600,"tries":12912,"at":1796014578899},"N4":{"t":"LaDsRrDjRjUlRkUmRtDiRiD14LqU2aRhUlLaUoRqD19LjDsL7DkL16U2aR18U12RrUhR1eUvRjUlR1bU15LfU16R2jD17L1tU55L1xD18R1jDmL1pUiL14UjLjUkLhUxRnD16L16DbRfDmRiUeRoUgRmDmL1qDvRqUgL19DrLxU1bL5U2mRnD1fL10D2wRsD12LlDeRfDoRuU6RhUmLiUhRvD10RuU15RcL7D26LzU2yL3tU2zL1fU1eD28U4RaD4bU3RoD8R1xLUaR10D15LeDiRgDjRmD1oL2xDkLqDpR2nUgRgUpL2iUyRzD1fR7DlL15DiLpUpLbR6D1uRkU2dR5cUuRpDyLfDcLkUeL2lU1mR15D11RlDqL14D8LhDwR2fU9LeUxL4U24R7UfRkUmLiUuLzUsRrD1qLjUxRjD2yLwD13","f":6658,"s":15600,"tries":20165,"at":1796700000000},"N5":{"t":"LfDnRiDgR1eU22LyUlLnDiLdDhLqUnL2UjRhUpLcD16R34U19L10D8LeU1uL7D1fRaUfRrD18RgU1qR1hUmLnU11LkD16R1aD42RiDhL2iUjLaUdLmDjLdDzR2sUlRoU5LfUpRrDsL20U19RcUdLxUzLuUwR1gDrR8DnLgD12L11DlLsDsRrU1wL5UjReUmLdUrR1kD8LaDpRfDeLhDbLiUkLbUmR1mUtLkUyLzUlR9U11L1qUrRwD1hL10D2xR25U1pR3jD10RbDyL17UcRaUhR13DuRoDbLlDgLaDoRgU22LhU11LgDwL13U1bLjDxUbR62D2sRzU2bL6UeL1wD3LiU29RtD15L7DiR9DqReDtRlD2cR4DvL2fUmLdUiLaUkRzDjL10DdLgUkLcUdRmU3kRhD12LiDiRdDkRhDwRnDpLmD12R13D7RtDqLrU1eReUwL19U13RoU5RyD13RlDdRxUjRoL6D8LmUbL99DeLjUfLmU5RoDtR23U48LkDyL13U17RnDoR24D1uLxD12L17D8RcDfRjUjRrU7RkU9RnDvLfDdRgDbL32U1qRfUdLeUoR12U18RqUkLhUiLeUlRsDuLhDiRiDeRhUjRpU5RjDiR12U7LnDmR14UvD7LuD1tR3uL3D15LfD1xRwU36RnDzL3aUuRxDsL32U26D4RkD8aLxDsRqU1mLfUhLkDfLiUpL3UfRhU3xLx","f":10588,"s":16000,"tries":20686,"at":1796015536820},"N6":{"t":"L3DwRjDkRlUlRlUhRpU2kL1lDlLbDlRdDnRoU1rLxD19LmD11RiDnLgDiR10U1fRfUoRuUyLuUrLiD1aRjUyR6eD14L7zD23LrUpR17UfRvD14LnU19RbD12LzDhLhU12RaDoLtU16D6R2wDhRaDlLhDdLkD1pR10L27U6pRkD10L1hUoLdD19R9UqL10DnRoD2cL29DiUbD1oR8D1jR12U1tR2oL2UsLiUvRrD3fR7DeRmD1fRgUqR1fDgR26D9R13DyRkUiR41D9R1wD8R10D18UaL1dUhL2dD2sL4vD9RdD9LeDjR3qU1pLjUaRlUbLpDoLnUrR11D10RmD13L28UhLfUmRoU7Lo","f":5790,"s":16000,"tries":8503,"at":1796015815675},"N7":{"t":".L6DwRdDrR1lU1nLyUqLcDmLjDnLeUqL3UjRdUoLwDvR2zU14L15D6LhU1tL5D1hR5UkRjD1hRgU1lR1aUzLgUxL1bDrR16D1aLvUqL2UmRiUeRyUoL10D8L10DoRnDhRrDqL15D1fLcDjR1sUbRjD11LzD1jRoDbLiU21RzU12RhUtR1kD5RjDrRjDwLwU1gReUwL19UyRtUlLkUkL15UwRuDqR1nD9RnD1lLeDiReU11LbUuRzD18L2wU1kRaDeL11UuLjU10L1dDqL10DsRhU2eL6UdL13UlL9UnLaUoRzD1fL3DiRlDcLfD1vL8UqL2rD1wL2fUnRmD10LvDeLhDvRyU1iL9UtR1dU17R2eD7LiDcLlU47L28D2gL17UrRqDoLeDlRcDfRlUqR3UhRkDfRjDtL2eUrL3UgLiU47RdDwR1rDyLyDbLlU1sL7D19L1tDiU8R16U4eL5xU1uLnD12RrUwLuD14ReU1aL10D7RqUxLlD1hRqDpL1cDdLlD1cL14DoReDtL4DgR2dUhRbUvR4U48L10D7L1mUnRmDzLmUxRxD17R1kD21RyDnLcD9LiU49R1tDaLsR1nDdLsU5wLpDwL18UyRmDyL2nUbD1zRcD49L7U33R16","f":9600,"s":16600,"tries":26952,"at":1796016384110}};
+// lines that only survive through the crossover glitch (Pac-Man and a ghost swap tiles and pass through
+// each other): never used, even if they come back from an old export
+const AI_BAD=new Set(["LwDlRmDkRmUmRlUmRmDkR12DlL2eUiRjUjLkUlR1aDlLiDiLiDiL2yUmR12U1aRlUkR1pUjRjU1aR11UmL11UuR22D1eL40U4jL16DsR1aD1pLhUjL13UjLlUlLlUuR1aDtLlDiRjDiRiUjRmUlRjD1oLiD13RjU19LiDiL1pUjLiU2rR14DpL13D30R16DlLiDhRjDiRjUjRjUiLiUjR14D13RjUrRcLbD22L22U24L4fU2vL10U12D28U7RzD3jU9RiDhR1oLUhR2cD3gL1pUjL13DiRjDhRjDiRjUjRjUiRjUjR11DkLbDiLiUiL2vDiLiUrLcRaDhL1nRlUiR26D22RiDhR4bUjLwUjL13UjR14U14LiUiL1pD1oL1mDkRcDiLaDiR2pUjRiUjL2aU4aL10D5"]);
+function aiPurgeBad(){for(const k in aiLib)if(AI_BAD.has(aiLib[k].t))delete aiLib[k];}
+function aiMergeBuiltin(){aiPurgeBad();for(const k in AI_BUILTIN){const b=AI_BUILTIN[k];if(!aiLib[k]||b.f<=aiLib[k].f)aiLib[k]=Object.assign({builtin:true},b);}}
 aiMergeBuiltin();
 function aiLibSave(){try{localStorage.setItem(AI_LIB_KEY,JSON.stringify(aiLib));}catch(e){}}
 const PL=window.PacAIlib;
@@ -1743,6 +1802,7 @@ onmessage=e=>{const d=e.data;
   if(d.cmd==='start'){m=PacMachine(d.set);m.load(d.snap);let s=(d.seed>>>0)||1;const rnd=()=>{s=(s*1103515245+12345)&0x7fffffff;return s/0x80000000;};
     ai=PacAIlib.PacAI(m,{random:rnd});ai.start();lead=d.lead;hunt=d.hunt||0;run=true;loop();}
   else if(d.cmd==='prove'){prove(d);}
+  else if(d.cmd==='skipto'){skipto(d);}
   else if(d.cmd==='takeover'){takeover(d);}
   else if(d.cmd==='ack'){tkConsumed=d.n;}
   else if(d.cmd==='stop'){run=false;}
@@ -1768,6 +1828,23 @@ function prove(d){
     postMessage({type:'proof',partial:true,out});
     if(!r.ok)break;}
   postMessage({type:'proof',out});}
+// SKIP-TO: power on, coin + start, then play the saved lines at full speed with no screen until the
+// start of level d.target (0-based); hand back the whole machine state at that exact frame.
+function skipto(d){
+  const pm=PacMachine(d.set);pm.inp.dsw=d.dsw;let f=0;
+  const step=(a,b)=>{pm.inp.in0=a==null?0xFF:a;pm.inp.in1=b==null?0xFF:b;pm.frame(true);f++;};
+  const playing=()=>pm.ram[0xE00]===3&&pm.ram[0xE04]===3;
+  while(pm.ram[0xE00]!==1&&f<5000)step();for(let i=0;i<120;i++)step();
+  let g=0;while(pm.ram[0xE00]!==3&&g++<50){if(pm.ram[0xE00]===1&&pm.ram[0xE6E]===0){for(let i=0;i<6;i++)step(0xDF);}else if(pm.ram[0xE00]===2){for(let i=0;i<6;i++)step(0xFF,0xDF);}for(let i=0;i<60;i++)step();}
+  for(let lv=0;;lv++){
+    let w=0;while(!(playing()&&pm.ram[0xE0E]===0&&pm.ram[0xDA5]===0)&&w<20000){step();w++;}
+    if(w>=20000){postMessage({type:'skip',fail:'LEVEL '+(lv+1)+' NEVER STARTED'});return;}
+    if(lv>=d.target){postMessage({type:'skip',lv,snap:pm.save()});return;}
+    const e=d.lib[d.prefix+(lv>=20?'21+':String(lv+1))];
+    if(!e){postMessage({type:'skip',fail:'LEVEL '+(lv+1)+' HAS NO SAVED SOLUTION'});return;}
+    postMessage({type:'skipping',lv});
+    const lives=pm.ram[0xE14];const t=PacAIlib.tapeDecode(e.t);
+    for(let i=0;i<t.length;i++){const j=t[i];step(j===255?0xFF:(0xFF&~[4,8,2,1][j]));if(pm.ram[0xDA5]||pm.ram[0xE14]<lives){postMessage({type:'skip',fail:'SAVED LINE FOR LEVEL '+(lv+1)+' FAILED'});return;}}}}
 // TAKEOVER: play the game ahead of the screen and stream the joystick back. Saved lines are used
 // at the start of a level; everywhere else the look-ahead player decides.
 let tkConsumed=0;
@@ -1799,7 +1876,7 @@ function loop(){
   if(!run)return;const t0=performance.now();
   while(ai.active&&performance.now()-t0<60){for(let i=0;i<300&&ai.active;i++)ai.stepSearch();}
   const now=performance.now();
-  if(ai.bank&&ai.bank.frames<sentBest){sentBest=ai.bank.frames;const t=ai.bank.tape.slice();postMessage({type:'solved',tape:t,frames:ai.bank.frames,score:ai.bank.score,tries:ai.attempts},[t.buffer]);
+  if(ai.bank&&ai.bank.frames<sentBest){sentBest=ai.bank.frames;const t=Uint8Array.from(PacAIlib.earlyTurns(m,ai.rootSnap.s,Array.from(ai.bank.tape),ai.bank.frames).tape);postMessage({type:'solved',tape:t,frames:ai.bank.frames,score:ai.bank.score,tries:ai.attempts},[t.buffer]);
     if(hunt&&!huntEnd){huntEnd=1;ai.findFaster(100000);}}
   if(!ai.active){run=false;postMessage({type:'done'});return;}
   if(now-lastP>400){lastP=now;postMessage({type:'progress',status:ai.status,info:ai.info(),tries:ai.attempts,frames:ai.stats.frames+ai.stats.probeFrames});}
@@ -1841,6 +1918,16 @@ function aiOnMsg(id,d){
 }
 function aiAccept(){
   const b=AI.best;aiKillWorkers();
+  if(AI.so){const so=AI.so,lv=AI.rootLevel+1,took=aiFmtT(performance.now()-AI.startT);
+    if(so.faster){AI.hunt=AI.soHuntSave;
+      const better=b.frames<AI.soOld;
+      if(better){aiLib[AI.key]={t:PL.tapeEncode(b.tape),f:b.frames,s:b.score,tries:b.tries,at:Date.now()};aiLibSave();}
+      AI.so=null;aiSetOn(false);
+      aiBanner(better?'FASTER LINE FOR LEVEL '+lv+': '+(b.frames/60).toFixed(1)+'S (WAS '+(AI.soOld/60).toFixed(1)+'S) · SAVED':'NO FASTER LINE FOR LEVEL '+lv+' (BEST FOUND '+(b.frames/60).toFixed(1)+'S, SAVED IS '+(AI.soOld/60).toFixed(1)+'S)');
+      setTimeout(()=>{if(!AI.on)aiBanner('');},8000);aiRefreshStat();soLabel();return;}
+    aiLib[AI.key]={t:PL.tapeEncode(b.tape),f:b.frames,s:b.score,tries:b.tries,at:Date.now()};aiLibSave();aiRefreshStat();
+    aiBanner('SOLVED LEVEL '+lv+' IN '+took+' · SKIPPING TO LEVEL '+(lv+1)+'…');soTarget='new';soLabel();
+    setTimeout(()=>{if(AI.on&&AI.so)soGo();},1500);AI.phase='skip';return;}
   if(!AI.partial){aiLib[AI.key]={t:PL.tapeEncode(b.tape),f:b.frames,s:b.score,tries:b.tries,at:Date.now()};aiLibSave();}
   AI.solvedMsg='SOLVED L'+(AI.rootLevel+1)+' IN '+aiFmtT(performance.now()-AI.startT)+' ('+(b.frames/60).toFixed(1)+'S LINE)';
   mach.load(AI.root);AI.tape=b.tape;AI.ti=0;AI.phase='replay';AI.huntEnd=0;aiRefreshStat();}
@@ -1862,10 +1949,18 @@ function aiFrame(){
       AI.phase='wait';return false;}
     if(AI.ti<AI.tape.length){const d=AI.tape[AI.ti++];AI.lastDir=d;mach.inp.in0=d===255?0xFF:(0xFF&~[4,8,2,1][d]);return true;}
     AI.phase='wait';AI.lastLevelStart=AI.rootLevel;return false;}
-  return AI.phase==='search';
+  return AI.phase==='search'||AI.phase==='skip';
 }
+// Saved lines already push each turn early (20-80% along the wall), so for them the hand shows the real
+// input. The live takeover player decides at the corner itself, so there the hand shows its next turn
+// about 9 frames (150 ms) early, the way a person pushes a little before reaching the corner.
+const HAND_LEAD=9;
+function aiHandDir(){
+  if(AI.phase==='takeover'){let i=AI.tkI-1+HAND_LEAD,q=0;while(q<AI.tkQ.length&&i>=AI.tkQ[q].length){i-=AI.tkQ[q].length;q++;}
+    return q<AI.tkQ.length?AI.tkQ[q][i]:AI.lastDir;}
+  return AI.lastDir;}
 function aiTick(){ // banner + status, once per screen refresh
-  robotUpdate(AI.on,AI.on?AI.lastDir:null);
+  robotUpdate(AI.on,AI.on?aiHandDir():null);
   if(!AI.on){return;}
   if(AI.phase==='takeover'){const s=tkAhead()/60;aiBanner(AI.stall?'TAKEOVER ▸ THINKING…':'TAKEOVER ▸ LEVEL '+(AI.tkLevel+1)+(AI.tkTape?' · SAVED LINE':' · LOOKING AHEAD')+' · '+s.toFixed(0)+'S PLANNED'+(AI.tkDeaths?' · DEATHS '+AI.tkDeaths:''));return;}
   if(AI.phase==='search'){
@@ -1925,7 +2020,7 @@ function aiSetOn(on){if(!on&&mach&&mach.ram[0xE00]!==3)hsPutBack();
   AI.on=on;
   if(on){if(opts.god){opts.god=false;saveOpts();refreshOpts();updateGod();}
     AI.phase='wait';AI.lastLevelStart=aiPlaying()?-2:-1;}
-  else{AIstop('off');AI.phase='off';AI.demo=false;aiBanner('');}
+  else{AIstop('off');AI.phase='off';AI.demo=false;if(AI.so&&AI.so.faster&&AI.soHuntSave!=null)AI.hunt=AI.soHuntSave;AI.so=null;if(soWorker){soWorker.terminate();soWorker=null;}aiBanner('');}
   $('aiOn').textContent='AI PLAY: '+(on?'ON':'OFF');$('aiOn').style.color=on?'#7bff9b':'';$('aiOn').style.borderColor=on?'#7bff9b':'';
   aiRefreshStat();}
 function aiRefreshStat(){
@@ -1973,6 +2068,35 @@ $('aiDemo').onclick=()=>{
   $('aiOn').textContent='AI PLAY: ON (DEMO)';
   $('aiPanel').classList.remove('show');uiPaused=false;};
 $('aiClear').onclick=()=>{aiLib={};aiMergeBuiltin();aiLibSave();aiRefreshStat();};   // built-in solutions always stay
+// SEARCH ONLY: skip every replay (a background worker plays the saved lines at full speed with no
+// screen) and go straight to searching. Target = the first level with no solution, or an already
+// solved level to hunt for a FASTER line (kept only if it beats the saved one).
+let soTarget='new',soWorker=null;
+function soLevels(){const p=opts.hard?'H':'N';const out=[];for(let i=1;i<=21;i++){if(aiLib[p+(i>=21?'21+':String(i))])out.push(i);else break;}return out;}
+function soLabel(){$('aiSoT').textContent=soTarget==='new'?'TARGET: NEW LEVEL '+(soLevels().length+1):'TARGET: FASTER L'+soTarget;}
+$('aiSoT').onclick=()=>{const L=soLevels(),opts2=['new',...L];soTarget=opts2[(opts2.indexOf(soTarget)+1)%opts2.length];soLabel();};
+function soGo(){
+  if(!romSet){$('aiStat').textContent='LOAD THE ROMS FIRST';return;}
+  const L=soLevels();if(soTarget!=='new'&&!L.includes(soTarget))soTarget='new';
+  const target=soTarget==='new'?L.length:soTarget-1;       // 0-based level to search
+  tkStop();aiKillWorkers();if(soWorker)soWorker.terminate();
+  if(opts.god){opts.god=false;saveOpts();refreshOpts();}
+  AI.on=true;AI.phase='skip';AI.so={target,faster:soTarget!=='new'};AI.demo=false;
+  $('aiOn').textContent='AI PLAY: ON (SEARCH ONLY)';$('aiPanel').classList.remove('show');uiPaused=false;
+  aiBanner('SEARCH ONLY ▸ SKIPPING TO LEVEL '+(target+1)+'…');
+  const w=new Worker(aiWorkerSrc());soWorker=w;
+  w.onmessage=e=>{const d=e.data;
+    if(d.type==='skipping'){aiBanner('SEARCH ONLY ▸ SKIPPING SAVED LEVEL '+(d.lv+1)+' → LEVEL '+(target+1));return;}
+    if(d.type!=='skip')return;w.terminate();soWorker=null;
+    if(!AI.on||AI.phase!=='skip')return;
+    if(d.fail){aiSetOn(false);aiBanner('SEARCH ONLY ▸ '+d.fail);setTimeout(()=>aiBanner(''),6000);return;}
+    godApplied=false;godChecked=null;mach=PacMachine(romSet);mach.inp.dsw=dipValue();mach.load(d.snap);gameAI=true;
+    AI.root=mach.save();AI.rootLevel=aiLevel();AI.partial=false;AI.key=aiKey(AI.rootLevel);AI.lives=mach.ram[0xE14];AI.lastLevelStart=AI.rootLevel;
+    if(AI.so.faster){AI.soHuntSave=AI.hunt;AI.hunt=300;AI.soOld=aiLib[AI.key]?aiLib[AI.key].f:Infinity;}
+    aiStartSearch();};
+  w.postMessage({cmd:'skipto',set:romSet,lib:aiLib,prefix:opts.hard?'H':'N',dsw:dipValue(),target});}
+$('aiSoGo').onclick=soGo;
+soLabel();
 aiRefreshStat();
 
 // ---------- high score: saved on the phone, put back at every power-on ----------
