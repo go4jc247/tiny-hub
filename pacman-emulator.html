@@ -212,7 +212,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 57</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 58</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -558,7 +558,7 @@ function PacMachine(set){
   const rom=new Uint8Array(0x4000);rom.set(set.rom.subarray(0,0x4000));
   const ram=new Uint8Array(0x1000);const spr2=new Uint8Array(16);const snd=new Uint8Array(32);
   let irqEnable=0,soundEnable=0,vector=0;
-  const inp={in0:0xFF,in1:0xFF,dsw:0xC9};let flip=0;const dbg={};
+  const inp={in0:0xFF,in1:0xFF,dsw:0xC9};let flip=0;let FLIPDX=0,FLIPDY=0,FLIPFX=1,FLIPFY=2;const dbg={};
   let z;
   const bus={
     read(a){a&=0x7FFF;if(a<0x4000)return rom[a];a&=0x5FFF;
@@ -602,9 +602,13 @@ function PacMachine(set){
       const o=toffs[r*36+c],code=ram[o],cb=(ram[0x400+o]&0x1f)*4,tb=code*64;let fp=r*8*W+c*8;
       for(let y=0;y<8;y++,fp+=W)for(let x=0;x<8;x++)fb[fp+x]=lutCol[cb+tpix[tb+y*8+x]];}
     for(let offs=14;offs>=0;offs-=2){
-      const a=ram[0xFF0+offs],col=ram[0xFF1+offs],sx=272-spr2[offs+1],sy=spr2[offs]-31+(offs<=4?1:0);
-      drawSprite(a>>2,col&0x1f,a&1,a&2,sx,sy);
-      if(offs>4)drawSprite(a>>2,col&0x1f,a&1,a&2,sx-256,sy);}
+      const a=ram[0xFF0+offs],col=ram[0xFF1+offs];let sx=272-spr2[offs+1],sy=spr2[offs]-31+(offs<=4?1:0),fx=a&1,fy=a&2;
+      // flip screen (cocktail, player 2): the game writes sprite positions and flip bits for a picture the
+      // monitor turns upside down. The app turns the whole cabinet round itself, so the sprites are put
+      // back where they belong in the upright picture.
+      if(flip){sx=W-16-sx+FLIPDX;sy=Hh-16-sy+FLIPDY;fx^=FLIPFX;fy^=FLIPFY;}
+      drawSprite(a>>2,col&0x1f,fx,fy,sx,sy);
+      if(offs>4)drawSprite(a>>2,col&0x1f,fx,fy,sx-256,sy);}
   }
   const CPF=Math.round(3072000/60.606);
   function frame(noRender){let c=0;while(c<CPF)c+=z.step();if(!noRender)render();if(irqEnable)z.setIrq(true);}
@@ -630,7 +634,7 @@ function PacMachine(set){
   const saved=new Map();
   function patch(addr,bytes){for(let i=0;i<bytes.length;i++){const a=addr+i;if(!saved.has(a))saved.set(a,rom[a]);rom[a]=bytes[i];}}
   function unpatch(){for(const [a,v] of saved)rom[a]=v;saved.clear();}
-  return {dbg,cpu:z,frame,save,load,render,fb,W,H:Hh,inp,audio,snd,get soundOn(){return soundEnable;},get flip(){return flip;},ram,rom,patch,unpatch,spr2,reset(){unpatch();z.reset();irqEnable=0;soundEnable=0;}};
+  return {dbg,cpu:z,frame,save,load,render,fb,W,H:Hh,inp,audio,snd,get soundOn(){return soundEnable;},get flip(){return flip;},setFlipTune(a,b,c,d){FLIPDX=a;FLIPDY=b;FLIPFX=c;FLIPFY=d;},ram,rom,patch,unpatch,spr2,reset(){unpatch();z.reset();irqEnable=0;soundEnable=0;}};
 }
 
 
@@ -1427,7 +1431,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=57;
+const APP_VERSION=58;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
