@@ -208,7 +208,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 51</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 52</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1367,12 +1367,13 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=51;
+const APP_VERSION=52;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
   const mm=q=>{try{return matchMedia(q).matches;}catch(e){return '?';}};
   L.push('PAC-MAN EMULATOR - VERSION '+APP_VERSION);add('Time',new Date().toLocaleString());
+  sec('KEEP AWAKE');{const w=__wake();add('Wake Lock API',w.supported?'yes':'NO');add('Wanted now',w.want);add('Lock held',w.held);add('Backup video playing',w.video);add('Last error',w.err||'none');}
   sec('HOW IT IS RUNNING');
   add('navigator.standalone',String(navigator.standalone));
   ['standalone','fullscreen','minimal-ui','browser'].forEach(m=>add('display-mode '+m,mm('(display-mode: '+m+')')));
@@ -1588,18 +1589,17 @@ const RB=(()=>{
     'I DO NOT BLINK. NO EYES.','FUN FACT: GHOSTS HATE ME','THIS MAZE IS MY HOME','PATTERN LOADED','ALL SYSTEMS GO'];
   // LED dot-matrix sign on his back: square pixels that light up; text steps in one pixel column per tick
   const LED_FONT={"A":[126,9,9,9,126],"B":[127,73,73,73,54],"C":[62,65,65,65,34],"D":[127,65,65,65,62],"E":[127,73,73,73,65],"F":[127,9,9,9,1],"G":[62,65,73,73,122],"H":[127,8,8,8,127],"I":[0,65,127,65,0],"J":[32,64,65,63,1],"K":[127,8,20,34,65],"L":[127,64,64,64,64],"M":[127,2,12,2,127],"N":[127,4,8,16,127],"O":[62,65,65,65,62],"P":[127,9,9,9,6],"Q":[62,65,81,33,94],"R":[127,9,25,41,70],"S":[70,73,73,73,49],"T":[1,1,127,1,1],"U":[63,64,64,64,63],"V":[31,32,64,32,31],"W":[63,64,56,64,63],"X":[99,20,8,20,99],"Y":[3,4,120,4,3],"Z":[97,81,73,69,67],"0":[62,81,73,69,62],"1":[0,66,127,64,0],"2":[66,97,81,73,70],"3":[33,65,69,75,49],"4":[24,20,18,127,16],"5":[39,69,69,69,57],"6":[60,74,73,73,48],"7":[1,113,9,5,3],"8":[54,73,73,73,54],"9":[6,73,73,41,30],".":[96,96],"!":[95],"?":[2,1,81,9,6],":":[54,54],",":[80,48],"'":[4,3],"-":[8,8,8,8,8],"/":[32,16,8,4,2],"+":[8,8,62,8,8]," ":[0,0]},LX=593,LY=841,LP=7,LC=27,LR=9,TICK=26;    // 27x9 pixels, 7 units each
-  const ledG=q('led'),cells=[];
+  const ledG=q('led'),cells=[],LED_ON='#04141a',LED_OFF='rgba(4,60,80,0.13)';
   if(ledG){const NS='http://www.w3.org/2000/svg';
-    const bg=document.createElementNS(NS,'rect');for(const[k,v]of Object.entries({x:LX-2,y:LY-2,width:LC*LP+4,height:76+4,rx:8,fill:'#031a1f'}))bg.setAttribute(k,v);ledG.appendChild(bg);
-    const oy=LY+(76-LR*LP)/2;
+        const oy=LY+(76-LR*LP)/2;
     for(let r=0;r<7;r++)for(let c=0;c<LC;c++){const e=document.createElementNS(NS,'rect');
       e.setAttribute('x',(LX+c*LP+0.8).toFixed(1));e.setAttribute('y',(oy+(r+1)*LP+0.8).toFixed(1));e.setAttribute('width',LP-1.6);e.setAttribute('height',LP-1.6);e.setAttribute('rx',1.2);
-      e.setAttribute('fill','#0a3a43');ledG.appendChild(e);cells.push(e);}}
+      e.setAttribute('fill',LED_OFF);ledG.appendChild(e);cells.push(e);}}
   function bitmap(text){const cols=[];for(const ch of text.toUpperCase()){const g=LED_FONT[ch]||LED_FONT['?'];cols.push(...g,0);}return cols;}
   let ledCols=[],ledPos=0,ledLast=0,ledShown=[];
   function ledDraw(){for(let c=0;c<LC;c++){const col=ledCols[ledPos+c]||0;
       if(ledShown[c]===col)continue;ledShown[c]=col;
-      for(let r=0;r<7;r++)cells[r*LC+c].setAttribute('fill',col>>r&1?'#9ffbff':'#0a3a43');}}
+      for(let r=0;r<7;r++)cells[r*LC+c].setAttribute('fill',col>>r&1?LED_ON:LED_OFF);}}
   function say(text,urgent){if(!ledG)return;
     if(urgent){TK.queue=[text];if(TK.cur&&ledPos<ledCols.length-LC*0.4)TK.cur=null;}   // jump the line (a mostly-shown message may finish)
     else if(TK.queue.length<3)TK.queue.push(text);}
@@ -1664,18 +1664,19 @@ let wakeLock=null,wantWake=false;
 const wakeVid=document.createElement('video');
 wakeVid.setAttribute('playsinline','');wakeVid.setAttribute('webkit-playsinline','');wakeVid.muted=true;wakeVid.loop=true;
 wakeVid.src='data:video/mp4;base64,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';
-wakeVid.style.cssText='position:fixed;left:0;top:0;width:1px;height:1px;opacity:0.01;pointer-events:none;z-index:-1';
+wakeVid.setAttribute('title','keep awake');wakeVid.style.cssText='position:fixed;left:0;bottom:0;width:4px;height:4px;opacity:0.02;pointer-events:none;z-index:1';
 document.body.appendChild(wakeVid);
+let wakeErr='';
 async function wakeOn(){wantWake=true;if(document.visibilityState!=='visible')return;
-  if(wakeVid.paused)wakeVid.play().catch(()=>{});
+  if(wakeVid.paused)wakeVid.play().then(()=>{},e=>{wakeErr='video: '+(e&&e.name||e);});
   if(wakeLock||!('wakeLock' in navigator))return;
   try{const l=await navigator.wakeLock.request('screen');if(!wantWake){l.release();return;}
-    wakeLock=l;l.addEventListener('release',()=>{if(wakeLock===l)wakeLock=null;});}catch(e){}}
+    wakeLock=l;wakeErr='';l.addEventListener('release',()=>{if(wakeLock===l)wakeLock=null;if(wantWake&&document.visibilityState==='visible')setTimeout(wakeOn,300);});}catch(e){wakeErr='lock: '+(e&&e.name||e);}}
 function wakeOff(){wantWake=false;wakeVid.pause();if(wakeLock){wakeLock.release().catch(()=>{});wakeLock=null;}}
 document.addEventListener('visibilitychange',()=>{if(wantWake&&document.visibilityState==='visible')wakeOn();});
 for(const ev of ['pointerdown','pointerup','touchend','click'])document.addEventListener(ev,()=>{if(wantWake&&(!wakeLock||wakeVid.paused))wakeOn();},{capture:true,passive:true});
-setInterval(()=>{if(wantWake&&(!wakeLock||wakeVid.paused))wakeOn();},5000);
-window.__wake=()=>({want:wantWake,held:!!wakeLock,video:!wakeVid.paused,supported:'wakeLock' in navigator});
+setInterval(()=>{const need=(typeof AI!=='undefined'&&AI.on)||(mach&&mach.ram[0xE00]===3);if(need&&!wantWake)wakeOn();else if(!need&&wantWake)wakeOff();else if(need&&(!wakeLock||wakeVid.paused))wakeOn();},1000);
+window.__wake=()=>({want:wantWake,held:!!wakeLock,video:!wakeVid.paused,supported:'wakeLock' in navigator,err:wakeErr});
 const pick=a=>a[Math.random()*a.length|0];
 const RBEV={blue:0,eaten:0,dead:0,dots:0,level:-1,fruit:0,score:0,closeT:0};
 const LINES={
@@ -1704,7 +1705,7 @@ function robotEvents(){
 function robotUpdate(show,gameDir){
   const panel=document.querySelector('.panel-joy');
   if(show!==robotVisible){robotVisible=show;panel.classList.toggle('ai-on',show);
-    if(show)wakeOn();else wakeOff();
+    if(show)wakeOn();
     if(show){RB.snap('N');RB.start();RBEV.level=-1;RB.say(pick(LINES.start),true);}else{RB.stop();for(const k in arrows)arrows[k].classList.remove('lit');}}
   if(!show)return;
   robotEvents();
