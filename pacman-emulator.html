@@ -243,7 +243,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 62</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 63</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -272,15 +272,15 @@ this phone, so you only do it once.</div>
 </div></div>
 <div id="aiPanel" class="info-panel" style="background:rgba(0,0,0,.88)"><div class="set-box" style="margin:auto;width:280px">
   <div class="set-title">AI MODE</div>
-  <button class="pac-only set-btn" id="aiOn">AI PLAY: OFF</button>
+  <button class="set-btn" id="aiOn">AI PLAY: OFF</button>
   <button class="set-btn" id="aiTake">TAKE OVER MY GAME</button>
-  <div class="pac-only ai-row"><button class="set-btn cyan" id="aiSoT">TARGET: NEW LEVEL</button><button class="set-btn" id="aiSoGo">SEARCH ONLY</button></div>
+  <div class="ai-row"><button class="set-btn cyan pac-only" id="aiSoT">TARGET: NEW LEVEL</button><button class="set-btn" id="aiSoGo">SEARCH ONLY</button></div>
   <button class="pac-only set-btn cyan" id="aiHunt">AFTER SOLVING: PLAY IT</button>
-  <button class="pac-only set-btn cyan" id="aiWatch">SHOW SEARCH: ON</button>
+  <button class="set-btn cyan" id="aiWatch">SHOW SEARCH: ON</button>
   <div class="ai-row"><button class="set-btn pac-only" id="aiProve">PROVE IT</button><button class="set-btn" id="aiDemo">PERFECT DEMO</button></div>
   <div class="ai-stat" id="aiStat"></div>
   <div class="pac-only ai-row"><button class="set-btn cyan" id="aiExport">EXPORT</button><button class="set-btn cyan" id="aiImport">IMPORT</button></div>
-  <button class="pac-only set-btn red" id="aiClear">CLEAR SAVED SOLUTIONS</button>
+  <button class="set-btn red" id="aiClear">CLEAR SAVED SOLUTIONS</button>
   <div class="set-note">THE AI SOLVES EACH LEVEL BY SEARCHING MANY "WHAT-IF" UNIVERSES AT ONCE, THEN PLAYS THE WINNING LINE. SOLVED LEVELS ARE SAVED AND REPLAYED INSTANTLY NEXT TIME.</div>
   <button class="set-btn set-close" id="aiClose">CLOSE</button>
 </div></div>
@@ -736,8 +736,11 @@ function PacAI(m,opt){
   // ---------------- reading the game ----------------
   const vt=(a,b)=>r[0x40+(b-0x20)*32+(a-0x20)];
   const inMaze=(a,b)=>a>=0x22&&a<=0x3E&&b>=0x20&&b<=0x3B;   // columns 1E-1F and 3C-3D are off the playfield (tunnel mouths only)
-  const TUN=0x2F;
-  const walk=(a,b)=>inMaze(a,b)?vt(a,b)<0xC0:(a===TUN&&b>=0x1A&&b<=0x41);
+  // side tunnels: Pac-Man has one (row 2F); Ms. Pac-Man's mazes have one or two, found from the maze
+  // itself (a row whose edge tiles are both open carries on off-screen and wraps round)
+  const MS=!!opt.ms;let TUN=new Uint8Array(64);TUN[0x2F]=1;
+  function tunnels(){if(!MS)return;TUN=new Uint8Array(64);for(let a=0x22;a<=0x3E;a++)if(vt(a,0x20)<0xC0&&vt(a,0x3B)<0xC0)TUN[a]=1;}
+  const walk=(a,b)=>inMaze(a,b)?vt(a,b)<0xC0:(a>=0&&a<64&&TUN[a]===1&&b>=0x1A&&b<=0x41);
   const wrapB=b=>b<0x1A?0x41:b>0x41?0x1A:b;
   const pac=()=>[r[0xD39],r[0xD3A]];
   const pacDir=()=>r[0xD30]&3;
@@ -752,7 +755,10 @@ function PacAI(m,opt){
   const fright=()=>r[0xDA6]!==0;
   const frightLeft=()=>((r[0xDCC]<<8)|r[0xDCB])>>1;          // frames of blue left
   const frightTime=()=>((r[0xDBE]<<8)|r[0xDBD])>>1;          // this level's blue time (frames)
-  const fruitOn=()=>r[0xDD2]!==0;
+  // Ms. Pac-Man's fruit bounces through the maze: it's out while 4DD4 (its kind) is set, and its
+  // tile comes from its pixel position at 4DD2/4DD3, the same way as the player's
+  const fruitOn=MS?()=>r[0xDD4]!==0:()=>r[0xDD2]!==0;
+  const fruitTile=()=>[(r[0xDD2]>>3)+0x20,(r[0xDD3]>>3)+0x1E];
   const eatenThisPill=()=>r[0xDD0];
   const score=()=>{const c=x=>(x>>4)*10+(x&15);return c(r[0xE82])*10000+c(r[0xE81])*100+c(r[0xE80]);};
   const FRUIT=[[0x32,0x2E],[0x32,0x2F]];
@@ -838,7 +844,7 @@ function PacAI(m,opt){
   function preferDir(a,b){
     const blues=[0,1,2,3].filter(i=>gBlue(i)&&!gEyes(i)).map(gTile);
     if(blues.length){const d=bfsDir(a,b,(x,y)=>blues.some(t=>t[0]===x&&t[1]===y));if(d!==NONE)return d;}
-    if(fruitOn()){const d=bfsDir(a,b,(x,y)=>FRUIT.some(t=>t[0]===x&&t[1]===y));if(d!==NONE)return d;}
+    if(fruitOn()){const F=MS?[fruitTile()]:FRUIT;const d=bfsDir(a,b,(x,y)=>F.some(t=>t[0]===x&&t[1]===y));if(d!==NONE)return d;}
     if(blueLevel()){
       if(pillsLeft()){const D=distMap(a,b);
         if(popNow(D)||lureStageWorthy(D)){const t=targetPill();if(t){const d=bfsDir(a,b,(x,y)=>x===t[0]&&y===t[1]);if(d!==NONE)return d;}}
@@ -877,7 +883,7 @@ function PacAI(m,opt){
     if(fo&&!V.prevFruit){V.fruitsSpawned++;V.fruitAge=0;}
     // the arcade fruit stays 546-600 frames depending on a free-running timer's phase, so a line
     // only counts if it eats the fruit before the SHORTEST lifetime (works from any level start)
-    if(fo&&++V.fruitAge>P.FRUIT_SAFE)return 'fruit eaten too late to be safe on every timer phase';
+    if(fo&&++V.fruitAge>P.FRUIT_SAFE&&!MS)return 'fruit eaten too late to be safe on every timer phase';
     if(!fo&&V.prevFruit){if(sc>V.prevScore){V.fruitsEaten++;ate=true;V.lastProgress=f;}else return 'missed the fruit';}
     V.prevFruit=fo;V.prevScore=sc;
     const dt=dots();if(dt>V.prevDots){V.lastProgress=f;if(main)escape=null;}V.prevDots=dt;
@@ -1038,7 +1044,7 @@ function PacAI(m,opt){
 
   // ---------------- public API ----------------
   function start(){                     // begin at the current moment (normally the start of a level)
-    findPills();
+    tunnels();findPills();
     rootSnap=null;V=freshVars();V.lastProgress=0;rootSnap=snap();rootLevel=level();rootScore=score();
     stack=[];trail=[];escape=null;fences=[];pillEatNode=null;lureSnap=null;lureSkip=new Set();
     attempts=0;stallBacktracks=0;bestProgress=-1;bank=null;solved=null;hunting=false;
@@ -1081,7 +1087,9 @@ function earlyTurns(m,snap,tape,seed){
   const setJ=j=>{m.inp.in0=j===255?0xFF:(0xFF&~DIRS[j].bit);m.inp.in1=0xFF;};
   const vt=(a,b)=>r[0x40+(b-0x20)*32+(a-0x20)],inMaze=(a,b)=>a>=0x22&&a<=0x3E&&b>=0x20&&b<=0x3B;
   const walk=(a,b)=>inMaze(a,b)?vt(a,b)<0xC0:false;
-  function trace(t){m.load(snap);const T=new Array(t.length);for(let i=0;i<t.length;i++){T[i]=r[0xD39]*256+r[0xD3A]+(r[0xD30]<<16);setJ(t[i]);m.frame(true);}
+  // ghosts are compared too: in Ms. Pac-Man each level starts from wherever the last one left everything
+  const gh=()=>{let h=0;for(let i=0;i<10;i++)h=(h*31+r[0xD00+i])>>>0;return h;};
+  function trace(t){m.load(snap);const T=new Array(t.length);for(let i=0;i<t.length;i++){T[i]=r[0xD39]*256+r[0xD3A]+(r[0xD30]<<16);setJ(t[i]);m.frame(true);T.g=(T.g||'')+(i%8?'':gh().toString(36));}
     T.end=r[0xD39]*256+r[0xD3A]+'|'+r[0xE80]+','+r[0xE81]+','+r[0xE82]+'|'+r[0xE0E]+'|'+r[0xE13]+'|'+r[0xDA5];return T;}
   const base=trace(tape);
   // candidate pushes
@@ -1095,23 +1103,35 @@ function earlyTurns(m,snap,tape,seed){
   let out=tape.slice();const apply=mv=>{for(let i=mv.at;i<mv.k;i++)out[i]=mv.d;};
   // in the side tunnel there is nothing to steer: any up/down push there is replaced by the way he is going
   for(let i=0;i<out.length;i++){const t=base[i],a=(t>>8)&255,b=t&255,mv=t>>16,j=out[i];
-    if(a===0x2F&&!inMaze(a,b)&&j<4&&(j&1)!==(mv&1))out[i]=mv;}
+    if(!inMaze(a,b)&&j<4&&(j&1)!==(mv&1))out[i]=mv;}
   const clean=out.slice();
   for(const mv of moves)apply(mv);
   for(let guard=0;guard<400&&moves.length;guard++){
     const T=trace(out);let bad=-1;for(let i=0;i<T.length;i++)if(T[i]!==base[i]){bad=i;break;}
-    if(bad<0&&T.end===base.end){m.load(keep);return {tape:out,moved:moves.length};}
+    if(bad<0&&T.end===base.end&&T.g===base.g){m.load(keep);return {tape:out,moved:moves.length};}
     if(bad<0)bad=T.length;
     let w=-1;for(let q=0;q<moves.length;q++)if(moves[q].at<=bad)w=q;          // latest push at or before the first difference
     if(w<0){break;}
     const mv=moves.splice(w,1)[0];for(let i=mv.at;i<mv.k;i++)out[i]=clean[i];}
   m.load(keep);
   const T=trace(out);m.load(keep);
-  if(T.end===base.end&&T.every((x,i)=>x===base[i]))return {tape:out,moved:moves.length};
+  if(T.end===base.end&&T.g===base.g&&T.every((x,i)=>x===base[i]))return {tape:out,moved:moves.length};
   const T2=trace(clean);m.load(keep);
-  if(T2.end===base.end&&T2.every((x,i)=>x===base[i]))return {tape:clean,moved:0};
+  if(T2.end===base.end&&T2.g===base.g&&T2.every((x,i)=>x===base[i]))return {tape:clean,moved:0};
   return {tape:tape.slice(),moved:0};}
-const api={PacAI,DIRS,GOD_PATCH,tapeEncode,tapeDecode,earlyTurns};
+// MS. PAC-MAN LEVEL CHAIN: her ghosts' random moves depend on everything since power-on, so a saved
+// level line only works from the exact machine state it was found from. Every saved line keeps a
+// fingerprint of that state (all RAM, sprite registers, CPU and bank); a line is only played when the
+// game is in that very state again (which it always is when replayed from power-on).
+function stateHash(s){let h=0x811c9dc5>>>0;const add=v=>{h=Math.imul(h^(v&255),16777619)>>>0;};
+  for(let i=0;i<s.ram.length;i++)add(s.ram[i]);for(let i=0;i<s.spr2.length;i++)add(s.spr2[i]);
+  const z=JSON.stringify(s.z)+'|'+s.mb+'|'+s.ie+'|'+s.v;for(let i=0;i<z.length;i++)add(z.charCodeAt(i));
+  return h.toString(36);}
+// the fixed power-on for a Ms. Pac-Man chain (frame by frame, never wall-clock): 900 frames of
+// attract, coin, 1 second, 1P start; then nothing until level 1 begins
+const MS_DSW=0xC9;
+function msBootInput(f){if(f<900)return [0xFF,0xFF];if(f<906)return [0xDF,0xFF];if(f<966)return [0xFF,0xFF];if(f<972)return [0xFF,0xDF];return null;}
+const api={PacAI,DIRS,GOD_PATCH,tapeEncode,tapeDecode,earlyTurns,stateHash,msBootInput,MS_DSW};
 if(typeof module!=='undefined')module.exports=api;else root.PacAIlib=api;
 })(typeof window!=='undefined'?window:this);
 
@@ -1318,7 +1338,7 @@ function tryStart(){
   }
   godApplied=false;godChecked=null;
   if(AI.on)aiSetOn(false);
-  romSet=set;sndWave=null;AIstop('new ROMs');gameId=set.game||'pacman';gameScoreKeys(gameId);applyGameUI();
+  romSet=set;sndWave=null;AIstop('new ROMs');gameId=set.game||'pacman';gameScoreKeys(gameId);applyGameUI();aiLoadLib();
   try{localStorage.setItem('pacemu-last-game',gameId);}catch(e){}
   try{mach=PacMachine(set);}catch(e){show('<span class="bad">ERROR: '+esc(e.message)+'</span>');return;}
   $('overlay').classList.add('hidden');
@@ -1516,7 +1536,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=62;
+const APP_VERSION=63;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -1875,7 +1895,7 @@ function robotUpdate(show,gameDir){
 // the first to solve the level wins, the line is saved, and the game plays it from the same moment.
 const AI={on:false,phase:'off',workers:[],root:null,rootLevel:-1,partial:false,key:'',tape:null,ti:0,startT:0,
   prog:{},best:null,hunt:0,watch:true,lastLevelStart:-1,lives:0,note:'',solvedMsg:''};
-const AI_LIB_KEY='pacemu-ai-lib';
+let AI_LIB_KEY='pacemu-ai-lib';
 let aiLib={};try{aiLib=JSON.parse(localStorage.getItem(AI_LIB_KEY)||'{}');}catch(e){aiLib={};}
 // Built-in solutions (normal difficulty, levels 1-7), each proven from a cold boot on the real ROM.
 // They're joystick inputs only. A saved line replaces a built-in one only when it's faster.
@@ -1886,11 +1906,16 @@ const AI_BAD=new Set(["LwDlRmDkRmUmRlUmRmDkR12DlL2eUiRjUjLkUlR1aDlLiDiLiDiL2yUmR
 function aiPurgeBad(){for(const k in aiLib)if(AI_BAD.has(aiLib[k].t))delete aiLib[k];}
 function aiMergeBuiltin(){aiPurgeBad();for(const k in AI_BUILTIN){const b=AI_BUILTIN[k];if(!aiLib[k]||b.f<=aiLib[k].f)aiLib[k]=Object.assign({builtin:true},b);}}
 aiMergeBuiltin();
+// each game keeps its own saved lines (Ms. Pac-Man's are a chain from power-on, keys M1, M2, ...)
+function aiLoadLib(){AI_LIB_KEY=gameId==='pacman'?'pacemu-ai-lib':'pacemu-ai-lib-'+gameId;
+  try{aiLib=JSON.parse(localStorage.getItem(AI_LIB_KEY)||'{}');}catch(e){aiLib={};}
+  if(gameId==='pacman')aiMergeBuiltin();else msMergeBuiltin();aiRefreshStat();soLabel();}
+function msMergeBuiltin(){if(typeof MS_BUILTIN==='undefined')return;for(const k in MS_BUILTIN){const b=MS_BUILTIN[k];if(!aiLib[k]||aiLib[k].h!==b.h||b.f<=aiLib[k].f)aiLib[k]=Object.assign({builtin:true},b);}}
 function aiLibSave(){try{localStorage.setItem(AI_LIB_KEY,JSON.stringify(aiLib));}catch(e){}}
 const PL=window.PacAIlib;
 const aiPlaying=()=>mach&&mach.ram[0xE00]===3&&mach.ram[0xE04]===3;
 const aiLevel=()=>mach.ram[0xE13];
-function aiKey(lv){return (opts.hard?'H':'N')+(lv>=20?'21+':String(lv+1));}
+function aiKey(lv){if(gameId!=='pacman')return 'M'+(lv+1);return (opts.hard?'H':'N')+(lv>=20?'21+':String(lv+1));}
 function aiWorkerCount(){const c=navigator.hardwareConcurrency||4;return Math.max(2,Math.min(6,c-1));}
 let aiWorkerURL=null;
 function aiWorkerSrc(){
@@ -1899,7 +1924,7 @@ function aiWorkerSrc(){
 let m=null,ai=null,run=false,lead=false,lastP=0,lastF=0,hunt=0,huntEnd=0,sentBest=Infinity;
 onmessage=e=>{const d=e.data;
   if(d.cmd==='start'){m=PacMachine(d.set);m.load(d.snap);let s=(d.seed>>>0)||1;const rnd=()=>{s=(s*1103515245+12345)&0x7fffffff;return s/0x80000000;};
-    ai=PacAIlib.PacAI(m,{random:rnd});ai.start();lead=d.lead;hunt=d.hunt||0;run=true;loop();}
+    ai=PacAIlib.PacAI(m,{random:rnd,ms:!!d.ms});ai.start();lead=d.lead;hunt=d.hunt||0;run=true;loop();}
   else if(d.cmd==='prove'){prove(d);}
   else if(d.cmd==='skipto'){skipto(d);}
   else if(d.cmd==='takeover'){takeover(d);}
@@ -1930,6 +1955,7 @@ function prove(d){
 // SKIP-TO: power on, coin + start, then play the saved lines at full speed with no screen until the
 // start of level d.target (0-based); hand back the whole machine state at that exact frame.
 function skipto(d){
+  if(d.ms)return skiptoMs(d);
   const pm=PacMachine(d.set);pm.inp.dsw=d.dsw;let f=0;
   const step=(a,b)=>{pm.inp.in0=a==null?0xFF:a;pm.inp.in1=b==null?0xFF:b;pm.frame(true);f++;};
   const playing=()=>pm.ram[0xE00]===3&&pm.ram[0xE04]===3;
@@ -1944,6 +1970,21 @@ function skipto(d){
     postMessage({type:'skipping',lv});
     const lives=pm.ram[0xE14];const t=PacAIlib.tapeDecode(e.t);
     for(let i=0;i<t.length;i++){const j=t[i];step(j===255?0xFF:(0xFF&~[4,8,2,1][j]));if(pm.ram[0xDA5]||pm.ram[0xE14]<lives){postMessage({type:'skip',fail:'SAVED LINE FOR LEVEL '+(lv+1)+' FAILED'});return;}}}}
+// Ms. Pac-Man: the same fixed power-on as the app, then each saved line of the chain, but only while
+// the game is in the exact state the line was found from; hands back the first level without one
+function skiptoMs(d){
+  const L=PacAIlib,pm=PacMachine(d.set);pm.inp.dsw=L.MS_DSW;let f=0;
+  const step=(a,b)=>{pm.inp.in0=a;pm.inp.in1=b;pm.frame(true);f++;};
+  const playing=()=>pm.ram[0xE00]===3&&pm.ram[0xE04]===3;
+  for(let i;(i=L.msBootInput(f));)step(i[0],i[1]);
+  for(let lv=0;;lv++){
+    let w=0;while(!(playing()&&pm.ram[0xE0E]===0&&pm.ram[0xDA5]===0)&&w<20000){step(0xFF,0xFF);w++;}
+    if(w>=20000){postMessage({type:'skip',fail:'LEVEL '+(lv+1)+' NEVER STARTED'});return;}
+    const e=d.lib['M'+(lv+1)],snap=pm.save();
+    if(lv>=d.target||!e||e.h!==L.stateHash(snap)){postMessage({type:'skip',lv,snap});return;}
+    postMessage({type:'skipping',lv});
+    const lives=pm.ram[0xE14];const t=L.tapeDecode(e.t);
+    for(let i=0;i<t.length;i++){const j=t[i];step(j===255?0xFF:(0xFF&~[4,8,2,1][j]),0xFF);if(pm.ram[0xDA5]||pm.ram[0xE14]<lives){postMessage({type:'skip',fail:'SAVED LINE FOR LEVEL '+(lv+1)+' FAILED'});return;}}}}
 // TAKEOVER: play the game ahead of the screen and stream the joystick back. Saved lines are used
 // at the start of a level; everywhere else the look-ahead player decides.
 let tkConsumed=0;
@@ -1991,18 +2032,19 @@ function aiFmtT(ms){const s=Math.floor(ms/1000);return Math.floor(s/60)+':'+Stri
 function aiBegin(){
   AI.root=mach.save();AI.rootLevel=aiLevel();AI.partial=mach.ram[0xE0E]>0;AI.key=aiKey(AI.rootLevel);AI.lives=mach.ram[0xE14];
   AI.lastLevelStart=AI.rootLevel;
-  const saved=!AI.partial&&aiLib[AI.key];
+  AI.rootH=gameId!=='pacman'?PL.stateHash(AI.root):null;
+  let saved=!AI.partial&&aiLib[AI.key];if(saved&&AI.rootH&&saved.h!==AI.rootH)saved=null;   // Ms. Pac-Man: only from the exact same state
   if(saved){AI.tape=PL.tapeDecode(saved.t);AI.ti=0;AI.phase='lib';AI.note='SAVED LINE';return;}
   if(AI.demo){aiDemoEnd('DEMO OVER — LEVEL '+(AI.rootLevel+1)+' IS NOT SOLVED YET. YOUR TURN!');return;}
   aiStartSearch();}
-function aiDemoEnd(msg){AI.demo=false;AI.on=false;AI.phase='off';$('aiOn').textContent='AI PLAY: OFF';aiBanner(msg);setTimeout(()=>{if(!AI.on)aiBanner('');},5000);}
+function aiDemoEnd(msg){AI.demo=false;AI.on=false;AI.phase='off';AI.msRun=false;$('aiOn').textContent='AI PLAY: OFF';aiBanner(msg);setTimeout(()=>{if(!AI.on)aiBanner('');},5000);}
 function aiStartSearch(){
   if(!window.Worker){AI.phase='wait';aiBanner('AI NEEDS WEB WORKERS');return;}
   aiKillWorkers();AI.phase='search';AI.startT=performance.now();AI.prog={};AI.best=null;AI.solvedMsg='';
   const n=aiWorkerCount(),url=aiWorkerSrc();
   for(let i=0;i<n;i++){const w=new Worker(url);const id=i;
     w.onmessage=e=>aiOnMsg(id,e.data);w.onerror=e=>{aiBanner('AI WORKER ERROR: '+(e.message||''));};
-    w.postMessage({cmd:'start',set:romSet,snap:AI.root,seed:(Date.now()+i*7919)&0x7fffffff,lead:i===0,hunt:AI.hunt?1:0});
+    w.postMessage({cmd:'start',ms:gameId!=='pacman',set:romSet,snap:AI.root,seed:(Date.now()+i*7919)&0x7fffffff,lead:i===0,hunt:AI.hunt?1:0});
     AI.workers.push(w);}
 }
 function aiOnMsg(id,d){
@@ -2015,19 +2057,20 @@ function aiOnMsg(id,d){
     else if(!AI.huntEnd){AI.huntEnd=performance.now()+AI.hunt*1000;}}
   else if(d.type==='done'){if(AI.best&&AI.hunt&&AI.workers.length)AI.prog[id]={status:'done',tries:(AI.prog[id]||{}).tries||0};}
 }
+function aiEntry(b){const e={t:PL.tapeEncode(b.tape),f:b.frames,s:b.score,tries:b.tries,at:Date.now()};if(AI.rootH)e.h=AI.rootH;return e;}
 function aiAccept(){
   const b=AI.best;aiKillWorkers();
   if(AI.so){const so=AI.so,lv=AI.rootLevel+1,took=aiFmtT(performance.now()-AI.startT);
     if(so.faster){AI.hunt=AI.soHuntSave;
       const better=b.frames<AI.soOld;
-      if(better){aiLib[AI.key]={t:PL.tapeEncode(b.tape),f:b.frames,s:b.score,tries:b.tries,at:Date.now()};aiLibSave();}
+      if(better){aiLib[AI.key]=aiEntry(b);aiLibSave();}
       AI.so=null;aiSetOn(false);
       aiBanner(better?'FASTER LINE FOR LEVEL '+lv+': '+(b.frames/60).toFixed(1)+'S (WAS '+(AI.soOld/60).toFixed(1)+'S) · SAVED':'NO FASTER LINE FOR LEVEL '+lv+' (BEST FOUND '+(b.frames/60).toFixed(1)+'S, SAVED IS '+(AI.soOld/60).toFixed(1)+'S)');
       setTimeout(()=>{if(!AI.on)aiBanner('');},8000);aiRefreshStat();soLabel();return;}
-    aiLib[AI.key]={t:PL.tapeEncode(b.tape),f:b.frames,s:b.score,tries:b.tries,at:Date.now()};aiLibSave();aiRefreshStat();
+    aiLib[AI.key]=aiEntry(b);aiLibSave();aiRefreshStat();
     aiBanner('SOLVED LEVEL '+lv+' IN '+took+' · SKIPPING TO LEVEL '+(lv+1)+'…');soTarget='new';soLabel();
     setTimeout(()=>{if(AI.on&&AI.so)soGo();},1500);AI.phase='skip';return;}
-  if(!AI.partial){aiLib[AI.key]={t:PL.tapeEncode(b.tape),f:b.frames,s:b.score,tries:b.tries,at:Date.now()};aiLibSave();}
+  if(!AI.partial){aiLib[AI.key]=aiEntry(b);aiLibSave();}
   AI.solvedMsg='SOLVED L'+(AI.rootLevel+1)+' IN '+aiFmtT(performance.now()-AI.startT)+' ('+(b.frames/60).toFixed(1)+'S LINE)';
   mach.load(AI.root);AI.tape=b.tape;AI.ti=0;AI.phase='replay';AI.huntEnd=0;aiRefreshStat();}
 function aiDrawFb(fb){for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x++)out32[ro+x]=fb[(223-x)*288+y];}present();}
@@ -2037,6 +2080,11 @@ function aiFrame(){
   if(AI.phase==='takeover')return tkFrame();
   if(AI.phase==='tape')return msDemoFrame();
   const r=mach.ram;
+  // MS. PAC-MAN RUN: everything from power-on is frame-exact (fixed boot, no input between lines,
+  // fixed dip switches), so the game reaches the same state every time and saved lines stay valid
+  if(AI.msRun){mach.inp.in0=0xFF;mach.inp.in1=0xFF;mach.inp.dsw=PL.MS_DSW;
+    if(AI.phase==='msboot'){const i=PL.msBootInput(AI.bf++);if(i){mach.inp.in0=i[0];mach.inp.in1=i[1];return true;}AI.phase='wait';}
+    if(AI.phase==='wait'){if(aiPlaying()&&r[0xE0E]===0&&r[0xDA5]===0&&aiLevel()!==AI.lastLevelStart){aiBegin();if(AI.phase==='wait'||AI.phase==='off')return true;return aiFrame();}return true;}}
   if(AI.phase==='wait'){
     if(AI.demo)mach.inp.in0|=0x0F;
     if(r[0xE00]!==3){ if((r[0xE00]===1||r[0xE00]===2)&&coinFrames===0&&s1Frames===0&&(!AI.credT||performance.now()-AI.credT>1500)){AI.credT=performance.now();if(r[0xE00]===2)s1Frames=8;else if(r[0xE6E]===0)coinFrames=8;} return false;}   // attract: coin; credit screen: 1P start
@@ -2048,7 +2096,7 @@ function aiFrame(){
       if(AI.phase==='lib'){if(!(aiLib[AI.key]&&aiLib[AI.key].builtin))delete aiLib[AI.key];aiLibSave();mach.load(AI.root);aiStartSearch();return true;}
       AI.phase='wait';return false;}
     if(AI.ti<AI.tape.length){const d=AI.tape[AI.ti++];AI.lastDir=d;mach.inp.in0=d===255?0xFF:(0xFF&~[4,8,2,1][d]);return true;}
-    AI.phase='wait';AI.lastLevelStart=AI.rootLevel;return false;}
+    AI.phase='wait';AI.lastLevelStart=AI.rootLevel;if(AI.msRun)return aiFrame();return false;}
   return AI.phase==='search'||AI.phase==='skip';
 }
 // Saved lines already push each turn early (20-80% along the wall), so for them the hand shows the real
@@ -2074,10 +2122,11 @@ function aiTick(){ // banner + status, once per screen refresh
     if(AI.best&&AI.hunt&&AI.huntEnd&&performance.now()>AI.huntEnd)aiAccept();
   } else if(AI.phase==='lib')aiBanner(AI.demo?'PERFECT DEMO ▸ LEVEL '+(AI.rootLevel+1)+' · REAL GAME, SAVED JOYSTICK INPUT ONLY':'AI ▸ LEVEL '+(AI.rootLevel+1)+' — PLAYING SAVED SOLUTION');
   else if(AI.phase==='replay')aiBanner('AI ▸ '+AI.solvedMsg);
+  else if(AI.phase==='msboot')aiBanner((AI.demo?'PERFECT DEMO':'AI')+' ▸ SWITCHING THE MACHINE ON (MS. PAC-MAN LEVELS CHAIN FROM POWER-ON)');
   else if(AI.phase==='wait')aiBanner(AI.demo?'PERFECT DEMO ▸ STARTING…':'AI ▸ WAITING FOR THE NEXT LEVEL');
 }
 window.__t={mach:()=>mach,setDir:d=>setDir(d)};
-window.__pacdbg=()=>({hs:mach&&mach.__hsDone?hsRead():null,hsSaved,phase:AI.phase,lastDir:AI.lastDir,ti:AI.ti,on:AI.on,e00:mach&&mach.ram[0xE00],e04:mach&&mach.ram[0xE04],cred:mach&&mach.ram[0xE6E],coinFrames,s1Frames,paused:uiPaused,sq:sndQ.length,sw:!!sndWave,scr:scr&&scr.kind,ne:neCur&&neCur.l?neCur.l.map(i=>LETTERS[i]).join("")+":"+neCur.i:null,demoSeen,pc:mach&&mach.cpu.pc});
+window.__pacdbg=()=>({rootH:AI.rootH,rootLevel:AI.rootLevel,nw:AI.workers.length,hs:mach&&mach.__hsDone?hsRead():null,hsSaved,phase:AI.phase,lastDir:AI.lastDir,ti:AI.ti,on:AI.on,e00:mach&&mach.ram[0xE00],e04:mach&&mach.ram[0xE04],cred:mach&&mach.ram[0xE6E],coinFrames,s1Frames,paused:uiPaused,sq:sndQ.length,sw:!!sndWave,scr:scr&&scr.kind,ne:neCur&&neCur.l?neCur.l.map(i=>LETTERS[i]).join("")+":"+neCur.i:null,demoSeen,pc:mach&&mach.cpu.pc});
 // ---------------- TAKEOVER (real-time look-ahead player) ----------------
 let tkWorker=null;
 function tkStop(msg){if(tkWorker){try{tkWorker.terminate();}catch(e){}tkWorker=null;}
@@ -2121,8 +2170,9 @@ $('aiTake').onclick=()=>{if(AI.phase==='takeover')tkStop('YOU HAVE THE JOYSTICK'
 function aiSetOn(on){if(!on&&mach&&mach.ram[0xE00]!==3)hsPutBack();
   AI.on=on;
   if(on){if(opts.god){opts.god=false;saveOpts();refreshOpts();updateGod();}
-    AI.phase='wait';AI.lastLevelStart=aiPlaying()?-2:-1;}
-  else{AIstop('off');AI.phase='off';AI.demo=false;if(AI.so&&AI.so.faster&&AI.soHuntSave!=null)AI.hunt=AI.soHuntSave;AI.so=null;if(soWorker){soWorker.terminate();soWorker=null;}aiBanner('');}
+    AI.phase='wait';AI.lastLevelStart=aiPlaying()?-2:-1;
+    if(gameId!=='pacman')msFreshRun();}
+  else{AIstop('off');AI.phase='off';AI.demo=false;AI.msRun=false;if(AI.so&&AI.so.faster&&AI.soHuntSave!=null)AI.hunt=AI.soHuntSave;AI.so=null;if(soWorker){soWorker.terminate();soWorker=null;}aiBanner('');}
   $('aiOn').textContent='AI PLAY: '+(on?'ON':'OFF');$('aiOn').style.color=on?'#7bff9b':'';$('aiOn').style.borderColor=on?'#7bff9b':'';
   aiRefreshStat();}
 function aiRefreshStat(){
@@ -2178,7 +2228,12 @@ const MS_DEMO={dsw:0xC9,frames:47966,levels:10,t:[255,255,900,223,255,6,255,255,
 // player; it's an AI game, so no high score is kept.
 function msDemoTape(){if(!MS_DEMO.a){const n=MS_DEMO.frames,a=new Uint8Array(n),b=new Uint8Array(n),t=MS_DEMO.t;let f=0;
   for(let i=0;i<t.length;i+=3){a.fill(t[i],f,f+t[i+2]);b.fill(t[i+1],f,f+t[i+2]);f+=t[i+2];}MS_DEMO.a=a;MS_DEMO.b=b;}return MS_DEMO;}
+// a Ms. Pac-Man AI run always starts by switching the machine on (see aiFrame)
+function msFreshRun(){godApplied=false;godChecked=null;mach=PacMachine(romSet);mach.inp.dsw=PL.MS_DSW;
+  AI.msRun=true;AI.phase='msboot';AI.bf=0;AI.lastLevelStart=-1;AI.lastDir=255;}
 function msDemoGo(){
+  if(aiLib.M1){tkStop();aiKillWorkers();AI.on=true;AI.demo=true;msFreshRun();
+    $('aiOn').textContent='AI PLAY: ON (DEMO)';$('aiPanel').classList.remove('show');uiPaused=false;return;}
   tkStop();aiKillWorkers();if(opts.god){opts.god=false;saveOpts();refreshOpts();}
   godApplied=false;godChecked=null;mach=PacMachine(romSet);mach.inp.dsw=MS_DEMO.dsw;
   AI.demo=true;AI.on=true;AI.phase='tape';AI.mt={f:0};AI.lastDir=255;
@@ -2190,17 +2245,17 @@ function msDemoFrame(){
   mach.inp.in0=T.a[t.f];mach.inp.in1=T.b[t.f];mach.inp.dsw=T.dsw;
   const j=~T.a[Math.min(T.frames-1,t.f+HAND_LEAD)]&0x0F;AI.lastDir=j&4?0:j&8?1:j&2?2:j&1?3:(~T.a[t.f]&0x0F?AI.lastDir:255);
   t.f++;return true;}
-$('aiClear').onclick=()=>{aiLib={};aiMergeBuiltin();aiLibSave();aiRefreshStat();};   // built-in solutions always stay
+$('aiClear').onclick=()=>{aiLib={};if(gameId==='pacman')aiMergeBuiltin();else msMergeBuiltin();aiLibSave();aiRefreshStat();};   // built-in solutions always stay
 // SEARCH ONLY: skip every replay (a background worker plays the saved lines at full speed with no
 // screen) and go straight to searching. Target = the first level with no solution, or an already
 // solved level to hunt for a FASTER line (kept only if it beats the saved one).
 let soTarget='new',soWorker=null;
-function soLevels(){const p=opts.hard?'H':'N';const out=[];for(let i=1;i<=21;i++){if(aiLib[p+(i>=21?'21+':String(i))])out.push(i);else break;}return out;}
+function soLevels(){const ms=gameId!=='pacman',p=ms?'M':opts.hard?'H':'N';const out=[];for(let i=1;i<=(ms?255:21);i++){if(aiLib[p+(!ms&&i>=21?'21+':String(i))])out.push(i);else break;}return out;}
 function soLabel(){$('aiSoT').textContent=soTarget==='new'?'TARGET: NEW LEVEL '+(soLevels().length+1):'TARGET: FASTER L'+soTarget;}
 $('aiSoT').onclick=()=>{const L=soLevels(),opts2=['new',...L];soTarget=opts2[(opts2.indexOf(soTarget)+1)%opts2.length];soLabel();};
 function soGo(){
   if(!romSet){$('aiStat').textContent='LOAD THE ROMS FIRST';return;}
-  const L=soLevels();if(soTarget!=='new'&&!L.includes(soTarget))soTarget='new';
+  const L=soLevels();if(gameId!=='pacman'||(soTarget!=='new'&&!L.includes(soTarget)))soTarget='new';
   const target=soTarget==='new'?L.length:soTarget-1;       // 0-based level to search
   tkStop();aiKillWorkers();if(soWorker)soWorker.terminate();
   if(opts.god){opts.god=false;saveOpts();refreshOpts();}
@@ -2214,10 +2269,10 @@ function soGo(){
     if(!AI.on||AI.phase!=='skip')return;
     if(d.fail){aiSetOn(false);aiBanner('SEARCH ONLY ▸ '+d.fail);setTimeout(()=>aiBanner(''),6000);return;}
     godApplied=false;godChecked=null;mach=PacMachine(romSet);mach.inp.dsw=dipValue();mach.load(d.snap);gameAI=true;
-    AI.root=mach.save();AI.rootLevel=aiLevel();AI.partial=false;AI.key=aiKey(AI.rootLevel);AI.lives=mach.ram[0xE14];AI.lastLevelStart=AI.rootLevel;
+    AI.msRun=gameId!=='pacman';AI.root=mach.save();AI.rootLevel=aiLevel();AI.partial=false;AI.key=aiKey(AI.rootLevel);AI.lives=mach.ram[0xE14];AI.lastLevelStart=AI.rootLevel;
     if(AI.so.faster){AI.soHuntSave=AI.hunt;AI.hunt=300;AI.soOld=aiLib[AI.key]?aiLib[AI.key].f:Infinity;}
     aiStartSearch();};
-  w.postMessage({cmd:'skipto',set:romSet,lib:aiLib,prefix:opts.hard?'H':'N',dsw:dipValue(),target});}
+  w.postMessage({cmd:'skipto',ms:gameId!=='pacman',set:romSet,lib:aiLib,prefix:opts.hard?'H':'N',dsw:dipValue(),target});}
 $('aiSoGo').onclick=soGo;
 soLabel();
 aiRefreshStat();
@@ -2235,7 +2290,7 @@ function hsPutBack(){if(mach&&hsRead()!==hsSaved)hsWrite(hsSaved);}   // undo a 
 const hsRead=()=>{const r=mach.ram,b=x=>(x>>4)*10+(x&15);return b(r[0xE8A])*10000+b(r[0xE89])*100+b(r[0xE88]);};
 function hsFrame(){
   if(!mach)return;
-  if(AI.phase==='tape'){hsMach=mach;mach.__hsDone=true;return;}   // the demo's RAM must match the recording exactly
+  if(AI.phase==='tape'||AI.msRun){hsMach=mach;mach.__hsDone=true;return;}   // the demo's RAM must match the recording exactly
   const r=mach.ram;
   if(hsMach!==mach){hsMach=mach;mach.__hsDone=false;}
   // restore once the power-on test is over and "HIGH SCORE" is on screen
@@ -2422,7 +2477,7 @@ function loop(t){cocktailView();
   acc+=t-last;last=t;if(acc>200)acc=FRAME;
   aiTick();
   if(mach&&scr){drawArcadeScreen();acc=0;}
-  else if(mach&&!uiPaused&&AI.phase!=='search'){let n=0;const F=FRAME/opts.speed;updateGod();if(AI.phase!=='tape')mach.inp.dsw=dipValue();while(acc>=F&&n<8){updateInputs();if(AI.phase==='search'||AI.stall)break;mach.frame();sndPush();hsFrame();acc-=F;n++;}
+  else if(mach&&!uiPaused&&AI.phase!=='search'){let n=0;const F=FRAME/opts.speed;updateGod();if(AI.phase!=='tape'&&!AI.msRun)mach.inp.dsw=dipValue();while(acc>=F&&n<8){updateInputs();if(AI.phase==='search'||AI.stall)break;mach.frame();sndPush();hsFrame();acc-=F;n++;}
     if(AI.phase!=='search'){const fb=mach.fb;for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x++)out32[ro+x]=fb[(223-x)*288+y];}
     present();}}
   else acc=0;
