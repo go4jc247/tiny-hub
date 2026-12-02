@@ -243,7 +243,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 64</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 65</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -815,7 +815,7 @@ function PacAI(m,opt){
   function restoreSnap(S){m.load(S.s);V=cloneV(S.v);}
 
   // ---------------- search state ----------------
-  let rootSnap=null,rootLevel=-1,rootScore=0;
+  let rootSnap=null,rootLevel=-1,rootScore=0,rootBlue=true;
   let stack=[],trail=[],escape=null,fences=[],pillEatNode=null;
   let attempts=0,stallBacktracks=0,bestProgress=-1,deepenCap=0,overcapCuts=0,frameCap=Infinity;
   let bank=null,improveDeadline=0,status='idle',solved=null,active=false;
@@ -889,6 +889,9 @@ function PacAI(m,opt){
     const dt=dots();if(dt>V.prevDots){V.lastProgress=f;if(main)escape=null;}V.prevDots=dt;
     if(dt>=244||level()!==rootLevel){
       if(fr&&blueLevel()&&V.maxEaten<4)return 'finished with blue ghosts left';
+      // Ms. Pac-Man's mazes don't have 244 dots, so the level is seen ending only after the fright has
+      // been cleared: if the last pill's 4 ghosts weren't all eaten, eating it last was a cheat
+      if(MS&&rootBlue&&V.pillsEaten>0&&V.maxEaten<4)return 'finished with blue ghosts left';
       if(fo)return 'finished with the fruit out';
       return 'SOLVED';}
     V.ready=allReady();
@@ -1045,7 +1048,7 @@ function PacAI(m,opt){
   // ---------------- public API ----------------
   function start(){                     // begin at the current moment (normally the start of a level)
     tunnels();findPills();
-    rootSnap=null;V=freshVars();V.lastProgress=0;rootSnap=snap();rootLevel=level();rootScore=score();
+    rootSnap=null;V=freshVars();V.lastProgress=0;rootSnap=snap();rootLevel=level();rootScore=score();rootBlue=blueLevel();
     stack=[];trail=[];escape=null;fences=[];pillEatNode=null;lureSnap=null;lureSkip=new Set();
     attempts=0;stallBacktracks=0;bestProgress=-1;bank=null;solved=null;hunting=false;
     deepenCap=Math.round(P.IDDFS_START*scarcity());frameCap=deepenCap;overcapCuts=0;
@@ -1536,7 +1539,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=64;
+const APP_VERSION=65;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
