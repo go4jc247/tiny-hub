@@ -117,6 +117,17 @@ html.ms #rb-fing stop:nth-child(1){stop-color:#fff8fc}html.ms #rb-fing stop:nth-
 .pk-card:active{transform:scale(.98)}
 .pk-card span{font-size:clamp(16px,6vw,30px);letter-spacing:2px;text-shadow:0 0 10px currentColor}
 .pk-row{display:flex;gap:8px;margin-top:6px}.pk-row .set-btn{flex:1;margin:0;font-size:9px;padding:8px}
+/* CLEAN PICKER (every game has its picture): the cabinet stays in view under a 30% black veil, and the
+   choices sit on the game's own screen, like the machine is asking which game to play */
+.picker.clean{background:rgba(0,0,0,.3);overflow:hidden}
+.picker.clean .pk-box{display:none}
+.pk-screen{display:none;position:fixed;background:#000;flex-direction:column;align-items:center;justify-content:center;gap:7%;padding:0 7%;font-family:'Press Start 2P',monospace}
+.picker.clean .pk-screen{display:flex}
+.pk-screen .pk-ttl{color:#ffce1f;font-size:clamp(9px,3.2vw,14px);letter-spacing:2px;text-shadow:0 0 8px rgba(255,206,31,.6)}
+.pk-screen .pk-pic{width:100%;aspect-ratio:1600/508;background:center/contain no-repeat;cursor:pointer;transition:transform .12s,filter .12s;border-radius:6px}
+.pk-screen .pk-pic:active{transform:scale(.97)}
+.pk-screen .pk-pic.chosen{filter:brightness(1.35) drop-shadow(0 0 10px rgba(255,255,255,.5))}
+.pk-screen .pk-edit{position:absolute;bottom:3%;font-size:7px;color:#4c5670;letter-spacing:1px;cursor:pointer;padding:6px}
 /* ---------- BIG SCREENS (iPad): bigger controls ---------- */
 @media (min-width:700px) and (min-height:700px){.panel-joy,.panel-start{zoom:1.45}.sndbtn,.coinbtn,.lifebtn,.skipbtn{zoom:1.3}}
 /* ---------- LANDSCAPE: the maze stays at the phone's top edge (left or right), controls take the other side ---------- */
@@ -280,7 +291,7 @@ this phone, so you only do it once.</div>
   <div id="pkList"></div>
   <button class="set-btn cyan" id="pkAdd">+ ADD A GAME (ROM ZIP)</button>
   <button class="set-btn set-close" id="pkClose">CLOSE</button>
-</div></div>
+</div><div class="pk-screen" id="pkScreen"></div></div>
 <input type="file" id="pkImg" accept="image/*" style="display:none">
 <div id="settings"><div class="set-box">
   <div class="set-title">SETTINGS</div>
@@ -305,7 +316,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 68</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 69</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1686,7 +1697,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=68;
+const APP_VERSION=69;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -2598,7 +2609,17 @@ let savedGames={},pkTarget=null;
 async function refreshGames(){savedGames={};
   for(const g of Object.keys(GAMES)){const p=await loadSaved(g);if(p&&p.length){const s=identify(p);if(!s.missing.length&&(s.game||'pacman')===g)savedGames[g]=p;}}
   if($('picker').classList.contains('show'))renderPicker();}
+let pkFull=false;      // EDIT on the clean screen opens the full list (pictures, add a game)
+function pkPlace(){const r=$('game').getBoundingClientRect(),S=$('pkScreen').style;S.left=r.left+'px';S.top=r.top+'px';S.width=r.width+'px';S.height=r.height+'px';}
+addEventListener('resize',()=>{if($('picker').classList.contains('show'))pkPlace();});
 async function renderPicker(){const L=$('pkList');L.innerHTML='';
+  const ids=Object.keys(savedGames),pics={};for(const g of ids)pics[g]=await idbGet('img:'+g);
+  const clean=!pkFull&&ids.length>1&&ids.every(g=>pics[g]);$('picker').classList.toggle('clean',clean);
+  if(clean){const S=$('pkScreen');S.innerHTML='<div class="pk-ttl">SELECT GAME</div>';
+    for(const g of ids){const d=document.createElement('div');d.className='pk-pic';d.style.backgroundImage='url('+pics[g]+')';d.setAttribute('role','button');d.setAttribute('aria-label',GAMES[g].name);
+      d.onclick=()=>{d.classList.add('chosen');setTimeout(()=>{hidePicker();pool=savedGames[g];initAudio();tryStart();},160);};S.appendChild(d);}
+    const e=document.createElement('div');e.className='pk-edit';e.textContent='EDIT';e.onclick=ev=>{ev.stopPropagation();pkFull=true;renderPicker();};S.appendChild(e);
+    pkPlace();return;}
   for(const g of Object.keys(savedGames)){const G=GAMES[g];
     const wrap=document.createElement('div');wrap.className='pk-game';
     const card=document.createElement('div');card.className='pk-card';
@@ -2611,7 +2632,9 @@ async function renderPicker(){const L=$('pkList');L.innerHTML='';
     if(pic){const b2=document.createElement('button');b2.className='set-btn';b2.textContent='REMOVE PICTURE';b2.onclick=async e=>{e.stopPropagation();await idbPut('img:'+g,null);renderPicker();};row.appendChild(b2);}
     wrap.appendChild(card);wrap.appendChild(row);L.appendChild(wrap);}
   if(!Object.keys(savedGames).length)L.innerHTML='<div class="set-note">NO GAMES LOADED YET</div>';}
-function showPicker(){$('picker').classList.add('show');uiPaused=true;renderPicker();}
+function showPicker(){pkFull=false;$('picker').classList.add('show');uiPaused=true;renderPicker();}
+// clean screen: tapping the dimmed cabinet (not the screen) goes back to the game that's running
+$('picker').addEventListener('click',e=>{if($('picker').classList.contains('clean')&&e.target.id==='picker'&&mach)hidePicker();});
 function hidePicker(){$('picker').classList.remove('show');uiPaused=false;}
 $('pkClose').onclick=()=>{if(mach)hidePicker();};
 $('pkAdd').onclick=()=>{hidePicker();initAudio();$('file').click();};
