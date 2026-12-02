@@ -243,7 +243,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 60</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 61</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -277,7 +277,7 @@ this phone, so you only do it once.</div>
   <div class="pac-only ai-row"><button class="set-btn cyan" id="aiSoT">TARGET: NEW LEVEL</button><button class="set-btn" id="aiSoGo">SEARCH ONLY</button></div>
   <button class="pac-only set-btn cyan" id="aiHunt">AFTER SOLVING: PLAY IT</button>
   <button class="pac-only set-btn cyan" id="aiWatch">SHOW SEARCH: ON</button>
-  <div class="pac-only ai-row"><button class="set-btn" id="aiProve">PROVE IT</button><button class="set-btn" id="aiDemo">PERFECT DEMO</button></div>
+  <div class="ai-row"><button class="set-btn pac-only" id="aiProve">PROVE IT</button><button class="set-btn" id="aiDemo">PERFECT DEMO</button></div>
   <div class="ai-stat" id="aiStat"></div>
   <div class="pac-only ai-row"><button class="set-btn cyan" id="aiExport">EXPORT</button><button class="set-btn cyan" id="aiImport">IMPORT</button></div>
   <button class="pac-only set-btn red" id="aiClear">CLEAR SAVED SOLUTIONS</button>
@@ -1516,7 +1516,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=60;
+const APP_VERSION=61;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -2035,6 +2035,7 @@ function aiDrawFb(fb){for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x+
 function aiFrame(){
   if(!AI.on||!mach)return false;
   if(AI.phase==='takeover')return tkFrame();
+  if(AI.phase==='tape')return msDemoFrame();
   const r=mach.ram;
   if(AI.phase==='wait'){
     if(AI.demo)mach.inp.in0|=0x0F;
@@ -2061,6 +2062,7 @@ function aiHandDir(){
 function aiTick(){ // banner + status, once per screen refresh
   robotUpdate(AI.on,AI.on?aiHandDir():null);
   if(!AI.on){return;}
+  if(AI.phase==='tape'){const f=AI.mt.f,n=MS_DEMO.frames;aiBanner(mach.ram[0xE00]===3?'PERFECT DEMO ▸ LEVEL '+(mach.ram[0xE13]+1)+' · RECORDED FROM POWER-ON · '+Math.floor(f*100/n)+'%':'PERFECT DEMO ▸ POWERING ON…');return;}
   if(AI.phase==='takeover'){const s=tkAhead()/60;aiBanner(AI.stall?'TAKEOVER ▸ THINKING…':'TAKEOVER ▸ LEVEL '+(AI.tkLevel+1)+(AI.tkTape?' · SAVED LINE':' · LOOKING AHEAD')+' · '+s.toFixed(0)+'S PLANNED'+(AI.tkDeaths?' · DEATHS '+AI.tkDeaths:''));return;}
   if(AI.phase==='search'){
     const ps=Object.values(AI.prog);const tries=ps.reduce((s,p)=>s+(p.tries||0),0);
@@ -2161,12 +2163,33 @@ $('aiProve').onclick=()=>{
 // without a saved solution and hands the game back to you.
 $('aiDemo').onclick=()=>{
   if(!romSet){$('aiStat').textContent='LOAD THE ROMS FIRST';return;}
+  if(gameId!=='pacman'){msDemoGo();return;}
   if(!aiLib[(opts.hard?'H':'N')+'1']){$('aiStat').textContent='LEVEL 1 IS NOT SOLVED YET — TURN ON AI PLAY FIRST';return;}
   tkStop();aiKillWorkers();if(opts.god){opts.god=false;saveOpts();refreshOpts();}
   godApplied=false;godChecked=null;mach=PacMachine(romSet);mach.inp.dsw=dipValue();
   AI.demo=true;AI.on=true;AI.phase='wait';AI.lastLevelStart=-1;AI.credT=0;
   $('aiOn').textContent='AI PLAY: ON (DEMO)';
   $('aiPanel').classList.remove('show');uiPaused=false;};
+const MS_DEMO={dsw:0xC9,frames:20191,levels:5,t:[255,255,900,223,255,6,255,255,60,255,223,6,255,255,253,253,255,8,247,255,23,253,255,23,247,255,23,251,255,150,254,255,50,253,255,37,247,255,45,253,255,17,254,255,21,253,255,21,254,255,22,251,255,67,254,255,21,253,255,45,247,255,20,253,255,96,247,255,50,251,255,24,254,255,21,251,255,21,254,255,21,253,255,20,254,255,14,247,255,10,253,255,20,247,255,44,253,255,40,254,255,111,251,255,59,254,255,19,253,255,45,247,255,21,251,255,40,254,255,18,253,255,39,251,255,51,253,255,112,254,255,140,253,255,14,254,255,25,251,255,38,247,255,21,251,255,159,254,255,25,253,255,37,247,255,52,253,255,45,254,255,30,251,255,18,254,255,21,253,255,70,247,255,20,251,255,19,247,255,28,253,255,49,254,255,33,253,255,22,247,255,28,253,255,84,247,255,104,253,255,44,247,255,20,251,255,61,247,255,44,253,255,60,254,255,21,253,255,20,254,255,21,253,255,44,254,255,21,251,255,21,254,255,21,251,255,45,254,255,45,251,255,45,254,255,400,253,255,8,247,255,21,253,255,20,247,255,21,251,255,135,254,255,47,253,255,36,247,255,43,253,255,17,254,255,20,253,255,20,254,255,21,251,255,64,254,255,20,253,255,44,247,255,21,253,255,39,251,255,79,254,255,148,251,255,13,254,255,24,253,255,35,247,255,20,251,255,34,254,255,18,253,255,30,247,255,47,253,255,43,254,255,29,251,255,44,247,255,25,253,255,39,254,255,26,247,255,22,251,255,19,247,255,3,254,255,1,253,255,18,254,255,26,253,255,20,247,255,28,253,255,46,254,255,29,253,255,37,254,255,24,251,255,36,247,255,20,251,255,200,254,255,20,253,255,66,247,255,20,253,255,37,247,255,125,251,255,46,247,255,21,251,255,22,247,255,18,253,255,18,247,255,18,253,255,60,254,255,47,251,255,177,254,255,18,253,255,37,247,255,19,251,255,18,247,255,1009,253,255,31,247,255,21,251,255,22,247,255,20,251,255,111,254,255,22,253,255,14,254,255,21,253,255,20,247,255,43,253,255,37,254,255,20,251,255,44,254,255,18,251,255,18,254,255,21,253,255,37,251,255,9,254,255,78,251,255,38,254,255,46,253,255,61,247,255,19,251,255,37,247,255,19,253,255,11,247,255,17,251,255,35,247,255,20,253,255,12,247,255,50,253,255,18,251,255,15,253,255,15,247,255,18,253,255,18,254,255,21,253,255,12,254,255,22,251,255,36,254,255,4,247,255,1,254,255,1,247,255,1,251,255,11,253,255,8,254,255,33,253,255,18,254,255,76,253,255,19,247,255,29,253,255,21,254,255,30,253,255,86,247,255,45,251,255,36,247,255,74,251,255,37,247,255,19,253,255,11,247,255,17,253,255,20,247,255,21,251,255,46,253,255,77,254,255,22,251,255,16,254,255,20,251,255,21,247,255,20,251,255,18,254,255,18,251,255,45,254,255,95,251,255,11,254,255,11,251,255,18,254,255,33,251,255,11,254,255,19,253,255,32,254,255,42,253,255,70,247,255,44,253,255,37,247,255,20,251,255,12,247,255,18,253,255,36,247,255,21,251,255,13,247,255,53,253,255,96,247,255,39,251,255,33,253,255,1,251,255,1,254,255,19,253,255,10,254,255,19,251,255,76,254,255,18,251,255,366,253,255,31,247,255,21,251,255,22,247,255,20,251,255,111,254,255,22,253,255,14,254,255,21,253,255,20,247,255,43,253,255,37,254,255,20,251,255,45,254,255,19,251,255,18,254,255,21,253,255,21,254,255,5,247,255,2,254,255,1,247,255,1,253,255,36,247,255,21,251,255,13,247,255,21,253,255,18,247,255,18,253,255,106,254,255,22,251,255,15,254,255,21,251,255,21,247,255,20,251,255,97,247,255,17,251,255,18,254,255,18,251,255,39,254,255,19,251,255,19,254,255,50,251,255,13,254,255,22,253,255,37,254,255,22,251,255,13,254,255,22,253,255,37,254,255,5,247,255,31,253,255,60,254,255,50,253,255,62,247,255,45,251,255,37,247,255,74,251,255,37,247,255,20,253,255,11,247,255,18,253,255,18,247,255,20,253,255,32,254,255,19,251,255,11,254,255,42,251,255,6,253,255,2,247,255,18,253,255,75,254,255,19,253,255,18,254,255,74,251,255,35,254,255,46,253,255,60,247,255,87,253,255,11,247,255,79,254,255,23,253,255,32,247,255,17,253,255,55,254,255,29,253,255,12,254,255,22,251,255,38,254,255,18,253,255,11,254,255,21,251,255,38,254,255,18,251,255,21,247,255,29,251,255,22,254,255,29,251,255,22,254,255,21,253,255,69,247,255,365,253,255,28,247,255,19,251,255,20,247,255,19,251,255,101,254,255,20,253,255,14,254,255,20,253,255,19,247,255,41,253,255,35,254,255,19,251,255,20,253,255,14,247,255,16,253,255,97,254,255,20,251,255,15,254,255,20,253,255,68,254,255,19,253,255,41,251,255,14,254,255,34,253,255,4,251,255,1,254,255,34,251,255,12,254,255,20,253,255,34,254,255,19,253,255,19,247,255,27,253,255,19,254,255,27,253,255,78,247,255,44,251,255,35,247,255,70,251,255,35,247,255,19,251,255,29,254,255,20,251,255,51,254,255,26,251,255,13,254,255,19,253,255,34,254,255,17,251,255,32,254,255,42,253,255,58,254,255,19,253,255,63,247,255,41,253,255,33,247,255,19,253,255,16,254,255,36,251,255,43,253,255,7,254,255,17,253,255,16,251,255,13,247,255,16,251,255,17,247,255,67,253,255,16,254,255,11,253,255,33,247,255,19,251,255,12,247,255,49,251,255,19,247,255,19,251,255,20,254,255,4,247,255,1,251,255,17,247,255,16,253,255,36,254,255,19,251,255,17,254,255,17,251,255,56,247,255,19,253,255,16,247,255,16,251,255,68,254,255,17,253,255,9,254,255,49,247,255,7,253,255,16,254,255,30,253,255,16,254,255,49,251,255,29,247,255,16,253,255,10,251,255,7,253,255,7,247,255,29,253,255,16,247,255,10,253,255,9,247,255,36,251,255,11,247,255,16,251,255,19,254,255,17,251,255,87,247,255,16,253,255,10,247,255,16,251,255,30,254,255,36,253,255,23,251,255,1,254,255,4,247,255,1,253,255,87,247,255,36,251,255,30,254,255,17,253,255,9,254,255,24,247,255,2,251,255,68,254,255,17,251,255,1547,255,255,240]};
+// MS. PAC-MAN PERFECT DEMO: Ms. Pac-Man's ghosts use a random number that depends on everything since
+// power-on, so a level can't be replayed on its own. Instead this is one whole game recorded from the
+// moment the machine switches on: every frame's coin, start and joystick bits. Played into a fresh
+// machine, the same inputs give exactly the same game every time. Recorded offline by the look-ahead
+// player; it's an AI game, so no high score is kept.
+function msDemoTape(){if(!MS_DEMO.a){const n=MS_DEMO.frames,a=new Uint8Array(n),b=new Uint8Array(n),t=MS_DEMO.t;let f=0;
+  for(let i=0;i<t.length;i+=3){a.fill(t[i],f,f+t[i+2]);b.fill(t[i+1],f,f+t[i+2]);f+=t[i+2];}MS_DEMO.a=a;MS_DEMO.b=b;}return MS_DEMO;}
+function msDemoGo(){
+  tkStop();aiKillWorkers();if(opts.god){opts.god=false;saveOpts();refreshOpts();}
+  godApplied=false;godChecked=null;mach=PacMachine(romSet);mach.inp.dsw=MS_DEMO.dsw;
+  AI.demo=true;AI.on=true;AI.phase='tape';AI.mt={f:0};AI.lastDir=255;
+  $('aiOn').textContent='AI PLAY: ON (DEMO)';$('aiPanel').classList.remove('show');uiPaused=false;}
+// the hand shows each push HAND_LEAD frames early, like the live player (a person moves just before the corner)
+function msDemoFrame(){
+  const T=msDemoTape(),t=AI.mt;
+  if(t.f>=T.frames){aiDemoEnd('PERFECT DEMO COMPLETE ▸ IT\'S YOUR GAME NOW');return false;}
+  mach.inp.in0=T.a[t.f];mach.inp.in1=T.b[t.f];mach.inp.dsw=T.dsw;
+  const j=~T.a[Math.min(T.frames-1,t.f+HAND_LEAD)]&0x0F;AI.lastDir=j&4?0:j&8?1:j&2?2:j&1?3:(~T.a[t.f]&0x0F?AI.lastDir:255);
+  t.f++;return true;}
 $('aiClear').onclick=()=>{aiLib={};aiMergeBuiltin();aiLibSave();aiRefreshStat();};   // built-in solutions always stay
 // SEARCH ONLY: skip every replay (a background worker plays the saved lines at full speed with no
 // screen) and go straight to searching. Target = the first level with no solution, or an already
@@ -2212,6 +2235,7 @@ function hsPutBack(){if(mach&&hsRead()!==hsSaved)hsWrite(hsSaved);}   // undo a 
 const hsRead=()=>{const r=mach.ram,b=x=>(x>>4)*10+(x&15);return b(r[0xE8A])*10000+b(r[0xE89])*100+b(r[0xE88]);};
 function hsFrame(){
   if(!mach)return;
+  if(AI.phase==='tape'){hsMach=mach;mach.__hsDone=true;return;}   // the demo's RAM must match the recording exactly
   const r=mach.ram;
   if(hsMach!==mach){hsMach=mach;mach.__hsDone=false;}
   // restore once the power-on test is over and "HIGH SCORE" is on screen
@@ -2398,7 +2422,7 @@ function loop(t){cocktailView();
   acc+=t-last;last=t;if(acc>200)acc=FRAME;
   aiTick();
   if(mach&&scr){drawArcadeScreen();acc=0;}
-  else if(mach&&!uiPaused&&AI.phase!=='search'){let n=0;const F=FRAME/opts.speed;updateGod();mach.inp.dsw=dipValue();while(acc>=F&&n<8){updateInputs();if(AI.phase==='search'||AI.stall)break;mach.frame();sndPush();hsFrame();acc-=F;n++;}
+  else if(mach&&!uiPaused&&AI.phase!=='search'){let n=0;const F=FRAME/opts.speed;updateGod();if(AI.phase!=='tape')mach.inp.dsw=dipValue();while(acc>=F&&n<8){updateInputs();if(AI.phase==='search'||AI.stall)break;mach.frame();sndPush();hsFrame();acc-=F;n++;}
     if(AI.phase!=='search'){const fb=mach.fb;for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x++)out32[ro+x]=fb[(223-x)*288+y];}
     present();}}
   else acc=0;
