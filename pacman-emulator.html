@@ -327,7 +327,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 77</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 78</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1572,20 +1572,21 @@ function coinDrop(){
     const w=th<22.5?FW[0]+(FW[1]-FW[0])*th/22.5:FW[1]+(FW[2]-FW[1])*(th-22.5)/22.5,sc=w/FW[f];
     const l=0.5+(FL[f]-0.5)*sc,r=0.5+(FR[f]-0.5)*sc;                                 // squashed about the middle
     return {f,sc,bot:dir<0?1-l:r,top:dir<0?1-r:l};};                                 // turned a quarter: picture's side becomes bottom
-  const x0=R.left,y0=R.top,s0=R.width,x1=cx-S/2,t0=performance.now(),TR=650,TS=520,TE=800,T2=450;
+  // one continuous motion: roll 0-0.65 s, tip 0.52-0.80 s, slide in 0.70-1.25 s (the slide starts before the
+  // tip ends, so it never pauses at 45). It vanishes exactly at the bottom edge of the black slot.
+  const x0=R.left,y0=R.top,s0=R.width,x1=cx-S/2,t0=performance.now(),TR=650,TS=520,TE=800,SS=700,SE=1250;
   const dist=Math.hypot(x1-x0,restY-S-y0),rollDeg=dist/((s0+S)/4)*180/Math.PI;
   const extra=Math.max(0,Math.round((rollDeg-90)/360)),ROT=dir*(90+360*extra);       // rolls about as far as it travels, ends a quarter-turn round
-  const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+  const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,cl=v=>Math.min(1,Math.max(0,v));
   (function frame(now){const t=now-t0;
-    if(t<TE){const k=ease(Math.min(1,Math.max(0,t)/TR)),sz=s0+(S-s0)*k;
-      const th=45*ease(Math.min(1,Math.max(0,(t-TS)/(TE-TS)))),P=pose(th);
-      const yEnd=restY-P.bot*sz,x=x0+(x1+(S-sz)/2-x0)*k,y=y0+(yEnd-y0)*k;
-      d.style.width=d.style.height=sz+'px';d.style.transform=`translate(${x}px,${y}px)`;
-      im.src=COIN_SPIN[P.f];im.style.transform=`rotate(${ROT*k}deg) scaleX(${P.sc})`;requestAnimationFrame(frame);return;}
-    const P=pose(45),k=Math.min(1,(t-TE)/T2),e=k*k,sz=S*(1-0.25*e),top=restY-P.bot*sz+((lineY-restY)+(P.bot-P.top)*sz)*e;   // slides in at 45 degrees
-    im.src=COIN_SPIN[2];im.style.transform=`rotate(${ROT}deg)`;d.style.width=d.style.height=sz+'px';d.style.transform=`translate(${cx-sz/2}px,${top}px)`;
-    d.style.clipPath=`inset(0 0 ${Math.max(0,top+sz-lineY)}px 0)`;                          // hidden behind the lip
-    if(k<1){requestAnimationFrame(frame);return;}
+    const k=ease(cl(t/TR)),th=45*ease(cl((t-TS)/(TE-TS))),u=cl((t-SS)/(SE-SS)),e=u*u*(1.6-0.6*u);   // slide: eases in, but already moving when the tip ends
+    const P=pose(th),sz=(s0+(S-s0)*k)*(1-0.25*e);
+    const rest=restY-P.bot*sz,travel=((lineY-restY)+(P.bot-P.top)*sz)*e;             // from resting on the slot to fully through it
+    const x=x0+(x1+(S-sz)/2-x0)*k,y=y0+(rest-y0)*k+travel;
+    d.style.width=d.style.height=sz+'px';d.style.transform=`translate(${x}px,${y}px)`;
+    d.style.clipPath=`inset(0 0 ${Math.max(0,y+sz-lineY)}px 0)`;                         // hidden below the bottom edge of the slot
+    im.src=COIN_SPIN[P.f];im.style.transform=`rotate(${ROT*k}deg) scaleX(${P.sc})`;
+    if(t<SE){requestAnimationFrame(frame);return;}
     d.remove();insertCoin();clink();if(!coinLearned){coinLearned=true;try{localStorage.setItem('pacemu-coin-learned','1');}catch(e){}}
     const door=$('coinDoor');door.classList.add('lit');setTimeout(()=>door.classList.remove('lit'),350);
     setTimeout(coinRollIn,250);})(t0);}
@@ -1730,7 +1731,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=77;
+const APP_VERSION=78;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
