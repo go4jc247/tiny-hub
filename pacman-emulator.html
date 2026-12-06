@@ -355,7 +355,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 87</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 88</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1875,11 +1875,13 @@ function applyCRT(){
   cctx.clearRect(0,0,W,H);cctx.save();cctx.translate(0,off);cctx.fillStyle=crtPat;cctx.fillRect(0,-off-crtLam,W,H+crtLam*2);cctx.restore();}
 // ---------- CRT: every effect has its own switch; one that's off doesn't run at all ----------
 const DSCALE={band:1,jit:0.25,flick:0.5,stat:0.1,roll:0.1},CURVE_MAX=0.10,VIG_MAX=1.9;
-const CX={v:2,pw:{st:0.6,di:0.5,len:2.6},en:{scan:1,trail:1,glow:1,pic:1,curve:0,vig:1,band:0,jit:0,flick:0,stat:0,roll:0,pwr:1},
+const CX={v:2,pw:{black:.23,dot:.37,line:.4,open:.5,settle:1.1,peak:9,lift:.85,d:{stat:{on:1,a:.6},jit:{on:1,a:.5},roll:{on:1,a:.4},flick:{on:1,a:.4},band:{on:1,a:.5}}},en:{scan:1,trail:1,glow:1,pic:1,curve:0,vig:1,band:0,jit:0,flick:0,stat:0,roll:0,pwr:1},
   curve:0.8,vig:0.24,band:{ev:14,st:0.5},jit:{ev:25,st:0.5},flick:{ev:18,st:0.5},stat:{ev:35,st:0.5},roll:{ev:50,st:0.5}};   // curve and vig are slider fractions
 try{const s=JSON.parse(localStorage.getItem('pacemu-crt2')||'null');if(s){Object.assign(CX.en,s.en||{});for(const k of ['curve','vig'])if(typeof s[k]==='number')CX[k]=s[k];
   for(const k of ['band','jit','flick','stat','roll'])if(s[k])Object.assign(CX[k],s[k]);
-  if(s.pw)Object.assign(CX.pw,s.pw);
+  if(s.pw){const o=s.pw;for(const k of ['black','dot','line','open','settle','peak','lift'])if(typeof o[k]==='number')CX.pw[k]=o[k];
+    if(o.d)for(const k in CX.pw.d)if(o.d[k])Object.assign(CX.pw.d[k],o.d[k]);
+    if(typeof o.st==='number'&&!o.d){CX.pw.d.stat.a=o.st;for(const k of ['jit','roll','flick','band'])CX.pw.d[k].a=o.di??CX.pw.d[k].a;}}   // from the first power-on version
   if(s.v!==2){for(const k in DSCALE)CX[k].st=Math.min(1,CX[k].st/DSCALE[k]);           // settings saved before the rescale keep their look
     if(typeof s.curve==='number')CX.curve=Math.min(1,s.curve/CURVE_MAX);if(typeof s.vig==='number')CX.vig=Math.min(1,s.vig/VIG_MAX);}}}catch(e){}
 function crt2Save(){try{localStorage.setItem('pacemu-crt2',JSON.stringify(CX));}catch(e){}}
@@ -1919,7 +1921,7 @@ function vigDraw(on){const key=on+'|'+CX.vig+'|'+(on&&CX.en.curve);if(key===vigK
 // DISTORTIONS: each can be on or off, with how often it happens (on average) and how strong it is
 const DK=['band','jit','flick','stat','roll'],DS={};for(const k of DK)DS[k]={next:0,t0:0,on:false};
 const DDUR={band:2600,jit:220,flick:200,stat:380,roll:520};
-let PW=null;   // power-on in progress: {t0,D}
+let PW=null,PWLOOP=false,PWNEXT=0;   // power-on in progress: {t0,D,fadeAt}; PWLOOP: the editor replays it
 const dst=k=>CX[k].st*DSCALE[k];
 function distStart(k,now){DS[k].on=true;DS[k].t0=now;if(k==='jit')DS[k].seed=Math.random();}
 let swT='',swF='';
@@ -1935,18 +1937,20 @@ function distTick(now,live){
     else if(k==='roll')ty+=(u<0.7?Math.sin(u/0.7*Math.PI/2):1-(u-0.7)/0.3)*22*st;                 // vertical hold slips, then catches
     else if(k==='band')tx+=Math.sin(now/23)*1.2*st*Math.sin(u*Math.PI);}                          // a slight wobble while the band crosses
   // warming up: static and a bit of every distortion, all fading away as the picture settles
-  let pwf=0;if(PW){const t=(now-PW.t0)/PW.D;if(t>=1)PW=null;else{pwf=t<0.38?1:1-(t-0.38)/0.62;pwf=pwf*pwf;
-    const di=CX.pw.di;tx+=(Math.random()-.5)*12*di*pwf;sk+=(Math.random()-.5)*3*di*pwf;ty+=Math.sin(now/90)*4*di*pwf;br*=1-0.25*di*pwf*(Math.random()<0.3?1:0);}}
+  let pwf=0;const pd=CX.pw.d,pa=k=>pd[k].on?pd[k].a:0;
+  if(PW){const t=now-PW.t0;if(t>=PW.D){PW=null;if(PWLOOP)PWNEXT=now+700;}else{pwf=t<PW.fadeAt?1:1-(t-PW.fadeAt)/Math.max(1,PW.D-PW.fadeAt);pwf=pwf*pwf;
+    tx+=(Math.random()-.5)*12*pa('jit')*pwf;sk+=(Math.random()-.5)*3*pa('jit')*pwf;ty+=Math.sin(now/90)*4*pa('roll')*pwf;br*=1-0.3*pa('flick')*pwf*(Math.random()<0.3?1:0);}}
+  if(PWLOOP&&!PW&&PWNEXT&&now>=PWNEXT){PWNEXT=0;crtPowerOn(true);}
   const T=(tx||ty||sk)?`translate(${tx.toFixed(1)}px,${ty.toFixed(1)}%) skewX(${sk.toFixed(2)}deg)`:'',F=br!==1?`brightness(${br.toFixed(2)})`:'';
   const sw=$('game').parentElement.parentElement;if(T!==swT){sw.style.transform=T;swT=T;}if(F!==swF){sw.style.filter=F;swF=F;}
   // rolling band: a pale bar drifting down the picture
   const B=$('crtBand'),bd=DS.band;
-  if(bd.on||pwf>0.02){const u=bd.on?(now-bd.t0)/DDUR.band:((now/1100)%1),st=bd.on?dst('band'):Math.max(dst('band'),CX.pw.di*pwf*1.4);B.style.display='block';B.style.top=(-16+u*132).toFixed(1)+'%';
+  if(bd.on||pa('band')*pwf>0.02){const u=bd.on?(now-bd.t0)/DDUR.band:((now/1100)%1),st=bd.on?dst('band'):pa('band')*pwf*1.4;B.style.display='block';B.style.top=(-16+u*132).toFixed(1)+'%';
     B.style.background=`linear-gradient(rgba(255,255,255,0),rgba(200,220,255,${(0.10*st).toFixed(3)}) 40%,rgba(255,255,255,${(0.22*st).toFixed(3)}) 55%,rgba(0,0,0,${(0.18*st).toFixed(3)}) 62%,rgba(255,255,255,0))`;}
   else if(B.style.display!=='none')B.style.display='none';
   // static: a burst of snow
   const S=$('crtStatic'),sd=DS.stat;
-  if(sd.on||pwf>0.01){S.style.display='block';const u=sd.on?(now-sd.t0)/DDUR.stat:0.5;S.style.opacity=Math.max(sd.on?0.22*CX.stat.st*Math.sin(u*Math.PI):0,0.55*CX.pw.st*pwf).toFixed(3);   // 100% = the old 10% setting
+  if(sd.on||pa('stat')*pwf>0.01){S.style.display='block';const u=sd.on?(now-sd.t0)/DDUR.stat:0.5;S.style.opacity=Math.max(sd.on?0.22*CX.stat.st*Math.sin(u*Math.PI):0,0.55*pa('stat')*pwf).toFixed(3);   // 100% = the old 10% setting
     const sc=S.getContext('2d'),id=sc.createImageData(75,96),q=new Uint32Array(id.data.buffer);for(let i=0;i<q.length;i++){const g=(Math.random()*255)|0;q[i]=0xFF000000|(g<<16)|(g<<8)|g;}sc.putImageData(id,0,0);}
   else if(S.style.display!=='none')S.style.display='none';}
 function crtExtras(pk){
@@ -1956,14 +1960,39 @@ function crtExtras(pk){
 // picture is first squeezed into a dot, then into one line across the middle (very bright: all the beam's
 // energy lands there), then it opens out into the full picture, over-bright at first, and settles. Static
 // and a little of every distortion ride on top and fade away as it settles.
-function crtPowerOn(){
-  if(!crtOn||!CX.en.pwr)return;const sw=$('game').parentElement,L=$('crtPower'),D=Math.round(CX.pw.len*1000),o=v=>v/2600;
-  PW={t0:performance.now(),D};L.style.display='block';
-  sw.animate([{transform:'scale(.012,.006)',filter:'brightness(0)'},{transform:'scale(.012,.006)',filter:'brightness(0)',offset:o(230)},
-    {transform:'scale(.026,.01)',filter:'brightness(9) contrast(1.3)',offset:o(430)},{transform:'scale(.026,.01)',filter:'brightness(9) contrast(1.3)',offset:o(600),easing:'cubic-bezier(.5,0,.3,1)'},
-    {transform:'scale(1,.008)',filter:'brightness(7) contrast(1.2)',offset:o(880)},{transform:'scale(1,.008)',filter:'brightness(6) contrast(1.2)',offset:o(1000),easing:'cubic-bezier(.3,.7,.3,1)'},
-    {transform:'scale(1,1)',filter:'brightness(2.4) blur(.6px)',offset:o(1500),easing:'ease-out'},{transform:'scale(1,1)',filter:'brightness(1) blur(0)'}],{duration:D});
-  L.animate([{opacity:0},{opacity:0,offset:o(230)},{opacity:.9,offset:o(430)},{opacity:.85,offset:o(1000)},{opacity:.4,offset:o(1500),easing:'ease-out'},{opacity:0}],{duration:D}).onfinish=()=>{L.style.display='none';};}
+function crtPowerOn(force){
+  if(!force&&(!crtOn||!CX.en.pwr))return;const sw=$('game').parentElement,L=$('crtPower'),P=CX.pw;
+  sw.getAnimations().forEach(a=>a.cancel());L.getAnimations().forEach(a=>a.cancel());
+  const T=[P.black,P.dot,P.line,P.open,P.settle].map(v=>Math.max(0.02,v)*1000),D=T.reduce((a,b)=>a+b,0);
+  let c=0;const at=T.map(v=>(c+=v));const o=ms=>Math.min(1,ms/D),pk=P.peak,dotIn=Math.min(200,T[1]*0.5);
+  PW={t0:performance.now(),D,fadeAt:at[3]};L.style.display='block';
+  sw.animate([{transform:'scale(.012,.006)',filter:'brightness(0)'},{transform:'scale(.012,.006)',filter:'brightness(0)',offset:o(at[0])},
+    {transform:'scale(.026,.01)',filter:`brightness(${pk}) contrast(1.3)`,offset:o(at[0]+dotIn)},{transform:'scale(.026,.01)',filter:`brightness(${pk}) contrast(1.3)`,offset:o(at[1]),easing:'cubic-bezier(.5,0,.3,1)'},
+    {transform:'scale(1,.008)',filter:`brightness(${(pk*0.8).toFixed(2)}) contrast(1.2)`,offset:o(at[2]),easing:'cubic-bezier(.3,.7,.3,1)'},
+    {transform:'scale(1,1)',filter:`brightness(${Math.max(1,pk*0.27).toFixed(2)}) blur(.6px)`,offset:o(at[3]),easing:'ease-out'},{transform:'scale(1,1)',filter:'brightness(1) blur(0)'}],{duration:D});
+  L.animate([{opacity:0},{opacity:0,offset:o(at[0])},{opacity:P.lift,offset:o(at[0]+dotIn)},{opacity:P.lift,offset:o(at[2])},{opacity:P.lift*0.45,offset:o(at[3]),easing:'ease-out'},{opacity:0}],{duration:D}).onfinish=()=>{if(!PW)L.style.display='none';};}
+// POWER-ON EDITOR: every stage's timing and every distortion's amount; it keeps replaying while open
+function pwEditor(){const B=$('crtBody'),P=CX.pw;PWLOOP=true;PWNEXT=0;crtPowerOn(true);
+  const total=()=>(P.black+P.dot+P.line+P.open+P.settle).toFixed(1)+'s';
+  B.innerHTML=`<div class="crt-sec"><div class="crt-sh"><b>POWER-ON · TOTAL <span id="pwTot"></span></b><button class="crt-try" id="pwBack">◂ BACK</button></div><div class="crt-sl" id="pwT"></div></div>
+    <div class="crt-sec"><div class="crt-sh"><b>WHILE IT WARMS UP</b></div><div id="pwD"></div></div>`;
+  $('pwTot').textContent=total();
+  const slider=(host,lab,mn,mx,stp,get,set,fmt)=>{const w=document.createElement('div');
+    w.innerHTML=`<div class="crt-lbl"><span>${lab}</span><span></span></div><input type="range" min="${mn}" max="${mx}" step="${stp}">`;
+    const inp=w.querySelector('input'),val=w.querySelectorAll('span')[1];inp.value=get();val.textContent=fmt(+inp.value);
+    inp.oninput=()=>{set(+inp.value);val.textContent=fmt(+inp.value);$('pwTot').textContent=total();};inp.onchange=crtSave;host.appendChild(w);return w;};
+  const sec=v=>(v/100).toFixed(2)+'s',T=$('pwT');
+  for(const [k,lab,mx] of [['black','BLACK',150],['dot','DOT',200],['line','DOT TO LINE',200],['open','LINE OPENS',300],['settle','SETTLES',400]])
+    slider(T,lab,2,mx,1,()=>Math.round(P[k]*100),v=>P[k]=v/100,sec);
+  slider(T,'PEAK BRIGHTNESS',2,14,0.5,()=>P.peak,v=>P.peak=v,v=>v.toFixed(1)+'x');
+  slider(T,'TUBE GLOW',0,100,5,()=>Math.round(P.lift*100),v=>P.lift=v/100,pct);
+  const Dh=$('pwD');
+  for(const [k,lab] of [['stat','STATIC'],['jit','PICTURE JUMP'],['roll','HOLD SLIP'],['flick','FLICKER'],['band','ROLLING BAND']]){
+    const row=document.createElement('div');row.className='crt-sec'+(P.d[k].on?'':' off');row.style.padding='4px 0';
+    row.innerHTML=`<div class="crt-sh"><b>${lab}</b><button class="crt-tg${P.d[k].on?' on':''}">${P.d[k].on?'ON':'OFF'}</button></div><div class="crt-sl"></div>`;
+    const tg=row.querySelector('.crt-tg');tg.onclick=()=>{P.d[k].on=P.d[k].on?0:1;tg.classList.toggle('on',!!P.d[k].on);tg.textContent=P.d[k].on?'ON':'OFF';row.classList.toggle('off',!P.d[k].on);crtSave();};
+    slider(row.querySelector('.crt-sl'),'AMOUNT',0,100,5,()=>Math.round(P.d[k].a*100),v=>P.d[k].a=v/100,pct);Dh.appendChild(row);}
+  $('pwBack').onclick=()=>{PWLOOP=false;PWNEXT=0;crtBuildPanel();};}
 // ---- the CRT panel ----
 const pct=v=>Math.round(v)+'%';
 const EV=k=>[['HOW OFTEN',3,120,1,()=>CX[k].ev,v=>CX[k].ev=v,v=>'~'+v+'s'],['STRENGTH',5,100,5,()=>Math.round(CX[k].st*100),v=>CX[k].st=v/100,pct]];
@@ -1980,13 +2009,12 @@ const CRT_UI=[
   {k:'flick',name:'FLICKER',sl:EV('flick'),tr:1},
   {k:'stat',name:'STATIC BURST',sl:EV('stat'),tr:1},
   {k:'roll',name:'HOLD SLIP',sl:EV('roll'),tr:1},
-  {k:'pwr',name:'POWER-ON',sl:[['STATIC',0,100,5,()=>Math.round(CX.pw.st*100),v=>CX.pw.st=v/100,pct],['DISTORTION',0,100,5,()=>Math.round(CX.pw.di*100),v=>CX.pw.di=v/100,pct],
-    ['LENGTH',15,50,1,()=>Math.round(CX.pw.len*10),v=>CX.pw.len=v/10,v=>(v/10).toFixed(1)+'s']],tr:2}];
+  {k:'pwr',name:'POWER-ON',sl:[],tr:3}];
 function crtBuildPanel(){const B=$('crtBody');B.innerHTML='';
   for(const sec of CRT_UI){const d=document.createElement('div');d.className='crt-sec'+(CX.en[sec.k]?'':' off');d.dataset.k=sec.k;
-    d.innerHTML=`<div class="crt-sh"><b>${sec.name}</b>${sec.tr?'<button class="crt-try">TRY</button>':''}<button class="crt-tg${CX.en[sec.k]?' on':''}">${CX.en[sec.k]?'ON':'OFF'}</button></div>`+(sec.sl.length?'<div class="crt-sl"></div>':'');
+    d.innerHTML=`<div class="crt-sh"><b>${sec.name}</b>${sec.tr?'<button class="crt-try">'+(sec.tr===3?'EDIT ▸':'TRY')+'</button>':''}<button class="crt-tg${CX.en[sec.k]?' on':''}">${CX.en[sec.k]?'ON':'OFF'}</button></div>`+(sec.sl.length?'<div class="crt-sl"></div>':'');
     const tg=d.querySelector('.crt-tg');tg.onclick=()=>{CX.en[sec.k]=CX.en[sec.k]?0:1;tg.classList.toggle('on',!!CX.en[sec.k]);tg.textContent=CX.en[sec.k]?'ON':'OFF';d.classList.toggle('off',!CX.en[sec.k]);crtPat=null;glowKey='';pkCrtKey='';vigKey='';crtSave();};
-    const tr=d.querySelector('.crt-try');if(tr)tr.onclick=()=>{if(sec.tr===2)crtPowerOn();else if(CX.en[sec.k])distStart(sec.k,performance.now());};
+    const tr=d.querySelector('.crt-try');if(tr)tr.onclick=()=>{if(sec.tr===3)pwEditor();else if(CX.en[sec.k])distStart(sec.k,performance.now());};
     const SL=d.querySelector('.crt-sl');
     for(const [lab,mn,mx,stp,get,set,fmt] of sec.sl){const w=document.createElement('div');
       w.innerHTML=`<div class="crt-lbl"><span>${lab}</span><span></span></div><input type="range" min="${mn}" max="${mx}" step="${stp}">`;
@@ -1999,12 +2027,12 @@ function crtRefresh(){
 function crtOpen(){crtBuildPanel();crtRefresh();$('settings').classList.remove('show');$('crtPanel').classList.add('show');uiPaused=false;}   // game/demo keeps running so you can see the changes live
 $('sCrt').onclick=crtOpen;
 $('crtOn').onclick=()=>{crtOn=!crtOn;crtRefresh();crtSave();glowKey='';pkCrtKey='';vigKey='';applyCRT();};
-$('crtDone').onclick=()=>{$('crtPanel').classList.remove('show');crtSave();};
+$('crtDone').onclick=()=>{PWLOOP=false;PWNEXT=0;$('crtPanel').classList.remove('show');crtSave();};
 addEventListener('resize',()=>{crtPat=null;});
 crtRefresh();
 crtPowerOn();
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=87;
+const APP_VERSION=88;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
