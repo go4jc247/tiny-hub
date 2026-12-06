@@ -139,7 +139,7 @@ html.ms #rb-fing stop:nth-child(1){stop-color:#fff8fc}html.ms #rb-fing stop:nth-
    choices sit on the game's own screen, like the machine is asking which game to play */
 .picker.clean{background:rgba(0,0,0,.3);overflow:hidden}
 .picker.clean .pk-box{display:none}
-.pk-screen{display:none;position:absolute;inset:0;background:#000;flex-direction:column;align-items:center;justify-content:center;gap:7%;padding:0 7%;font-family:'Press Start 2P',monospace}
+.pk-screen{display:none;position:absolute;inset:0;background:transparent;touch-action:none;flex-direction:column;align-items:center;justify-content:center;gap:7%;padding:0 7%;font-family:'Press Start 2P',monospace}
 html.pkclean .pk-screen{display:flex}
 html.pkclean #overlay,html.pkclean .ai-banner{display:none!important}
 .pk-screen .pk-ttl{color:#ffce1f;font-size:clamp(9px,3.2vw,14px);letter-spacing:2px;text-shadow:0 0 8px rgba(255,206,31,.6)}
@@ -355,7 +355,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 89</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 90</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1855,12 +1855,12 @@ function crtGlowStyle(on){
   const f=on&&CX.en.pic?('brightness('+CRT_BRIGHT+') contrast('+CRT_CONTRAST+') saturate('+CRT_VIBRANT+')'):'';
   $('game').style.filter=curve?'':f;curveCv.style.filter=curve?f:'';}
 function crtGlowDraw(){
-  const on=crtOn&&!!mach;crtGlowStyle(on);
+  const on=crtOn&&(!!mach||document.documentElement.classList.contains('pkclean'));crtGlowStyle(on);
   if(!on||!CX.en.glow||CRT_GLOW<=0)return;const src=$('game');
   const g=curveActive()&&glOK?curveCv:src;                                           // with the curve on, the glow follows the bent picture
   gA.clearRect(0,0,224,288);gA.drawImage(g,0,0,224,288);gB.clearRect(0,0,224,288);gB.drawImage(g,0,0,224,288);}
 let pkCrtKey='';
-function pkCrtStyle(pk){const on=pk&&crtOn,key=on+'|'+CRT_GLOW+'|'+CRT_SPREAD+'|'+CRT_BRIGHT+'|'+CRT_CONTRAST+'|'+CRT_VIBRANT+'|'+CX.en.pic+'|'+CX.en.glow;if(key===pkCrtKey)return;pkCrtKey=key;
+function pkCrtStyle(pk){const on=false,key=on+'|'+CRT_GLOW+'|'+CRT_SPREAD+'|'+CRT_BRIGHT+'|'+CRT_CONTRAST+'|'+CRT_VIBRANT+'|'+CX.en.pic+'|'+CX.en.glow;if(key===pkCrtKey)return;pkCrtKey=key;
   // the game's picture settings, plus a soft phosphor glow around the bright parts
   const f=[];if(on&&CX.en.pic)f.push(`brightness(${CRT_BRIGHT}) contrast(${CRT_CONTRAST}) saturate(${CRT_VIBRANT})`);if(on&&CX.en.glow)f.push(`drop-shadow(0 0 ${(CRT_SPREAD*0.9).toFixed(1)}px rgba(255,235,200,${(CRT_GLOW*0.55).toFixed(2)}))`);
   $('pkScreen').style.filter=f.join(' ');}
@@ -1906,7 +1906,7 @@ function curveInit(){if(glOK!==null)return glOK;glOK=false;try{
   glTex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,glTex);
   for(const [a,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,a,v);
   glU={k:gl.getUniformLocation(pr,'k'),ts:gl.getUniformLocation(pr,'ts'),sc:gl.getUniformLocation(pr,'sc')};glOK=true;}catch(e){glOK=false;}return glOK;}
-function curveActive(){return crtOn&&CX.en.curve&&!!mach&&glOK!==false;}
+function curveActive(){return crtOn&&CX.en.curve&&(!!mach||document.documentElement.classList.contains('pkclean'))&&glOK!==false;}
 function curveDraw(){
   const on=curveActive()&&curveInit();curveCv.style.display=on?'block':'none';$('game').style.opacity=on?'0':'';
   if(!on)return;const r=curveCv.getBoundingClientRect(),dpr=window.devicePixelRatio||1,w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));
@@ -2040,7 +2040,7 @@ addEventListener('resize',()=>{crtPat=null;});
 crtRefresh();
 crtPowerOn();
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=89;
+const APP_VERSION=90;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -2967,12 +2967,9 @@ async function renderPicker(){const L=$('pkList');L.innerHTML='';
   const ids=Object.keys(savedGames),pics={};for(const g of ids)pics[g]=await idbGet('img:'+g);
   const clean=!pkFull&&ids.length>1&&ids.every(g=>pics[g]);$('picker').classList.toggle('clean',clean);
   document.documentElement.classList.toggle('pkclean',clean);if(!clean)$('picker').style.clipPath='';
-  if(clean){const S=$('pkScreen');S.innerHTML='<div class="pk-ttl">SELECT GAME</div><div class="pk-vp"><div class="pk-track"></div><div class="pk-more up">▲</div><div class="pk-more dn">▼</div></div>';
-    const T=S.querySelector('.pk-track');
-    for(const g of ids){const slot=document.createElement('div');slot.className='pk-slot';const d=document.createElement('div');d.className='pk-pic';d.style.backgroundImage='url('+pics[g]+')';
-      d.setAttribute('role','button');d.setAttribute('aria-label',GAMES[g].name);d.dataset.g=g;slot.appendChild(d);T.appendChild(slot);}
-    pkScrollSetup(S.querySelector('.pk-vp'),T,ids.length);
-    const e=document.createElement('div');e.className='pk-edit';e.textContent='EDIT';e.onclick=ev=>{ev.stopPropagation();pkFull=true;renderPicker();};S.appendChild(e);
+  if(clean){const S=$('pkScreen');S.innerHTML='';PK.ids=ids;PK.pos=0;PK.px=0;PK.sel=-1;PK.img={};
+    for(const g of ids){const im=new Image();im.src=pics[g];PK.img[g]=im;}
+    pkTouch(S);
     pkHole='';pkLoop();return;}
   for(const g of Object.keys(savedGames)){const G=GAMES[g];
     const wrap=document.createElement('div');wrap.className='pk-game';
@@ -2986,28 +2983,37 @@ async function renderPicker(){const L=$('pkList');L.innerHTML='';
     if(pic){const b2=document.createElement('button');b2.className='set-btn';b2.textContent='REMOVE PICTURE';b2.onclick=async e=>{e.stopPropagation();await idbPut('img:'+g,null);renderPicker();};row.appendChild(b2);}
     wrap.appendChild(card);wrap.appendChild(row);L.appendChild(wrap);}
   if(!Object.keys(savedGames).length)L.innerHTML='<div class="set-note">NO GAMES LOADED YET</div>';}
-// the list scrolls by whole games; a drag moves it with your finger, and it settles on the nearest pair
-function pkScrollSetup(vp,T,n){let pos=0,drag=null;const maxPos=Math.max(0,n-2);
-  const slotH=()=>vp.clientHeight/2;
-  const set=(px,anim)=>{const h=slotH()+'px';for(const sl of T.children)if(sl.style.height!==h)sl.style.height=h;T.style.transition=anim?'transform .28s cubic-bezier(.2,.8,.3,1)':'none';T.style.transform=`translateY(${-px}px)`;
-    vp.querySelector('.up').style.opacity=pos>0?'1':'0';vp.querySelector('.dn').style.opacity=pos<maxPos?'1':'0';};
-  set(0,false);requestAnimationFrame(()=>set(pos*slotH(),false));
-  vp.onpointerdown=e=>{drag={y:e.clientY,start:pos*slotH(),moved:false,t:performance.now()};vp.setPointerCapture(e.pointerId);};
-  vp.onpointermove=e=>{if(!drag)return;const dy=e.clientY-drag.y;if(Math.abs(dy)>8)drag.moved=true;if(!drag.moved)return;
-    const lim=maxPos*slotH();let px=drag.start-dy;if(px<0)px*=0.35;if(px>lim)px=lim+(px-lim)*0.35;set(px,false);};
-  vp.onpointerup=e=>{if(!drag)return;const d=drag;drag=null;
-    if(!d.moved){const el=document.elementFromPoint(e.clientX,e.clientY),pic=el&&el.closest&&el.closest('.pk-pic');   // a tap picks that game
-      if(pic){const g=pic.dataset.g;pic.classList.add('chosen');setTimeout(()=>{hidePicker();pool=savedGames[g];initAudio();tryStart();},160);}return;}
-    const dy=e.clientY-d.y,fast=Math.abs(dy)/(performance.now()-d.t)>0.5;
-    let np=Math.round((d.start-dy)/slotH());if(fast)np=pos+(dy<0?1:-1);pos=Math.max(0,Math.min(maxPos,np));set(pos*slotH(),true);};
-  vp.onpointercancel=()=>{drag=null;set(pos*slotH(),true);};}
+// THE CLEAN PICKER is drawn into the game's own 224x288 screen, exactly like the game, so every CRT effect
+// (trail, glow, curve, scanlines, edges, distortions) falls on it the same way. Three games fit on the screen;
+// a swipe scrolls the list (it follows your finger and settles on whole games); a tap picks one.
+const PK={ids:[],img:{},pos:0,px:0,sel:-1,drag:null},PK_SLOT=96,pkC=document.createElement('canvas');pkC.width=224;pkC.height=288;
+const pkX=pkC.getContext('2d');
+function pkMax(){return Math.max(0,PK.ids.length-3)*PK_SLOT;}
+function pkDraw(){const x=pkX;x.fillStyle='#000';x.fillRect(0,0,224,288);x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';
+  if(!PK.drag){const t=PK.pos*PK_SLOT;PK.px+=(t-PK.px)*0.25;if(Math.abs(t-PK.px)<0.3)PK.px=t;}
+  PK.ids.forEach((g,i)=>{const im=PK.img[g],w=208,h=Math.round(w*508/1600),y=Math.round(i*PK_SLOT-PK.px+(PK_SLOT-h)/2);
+    if(y>288||y+h<0)return;if(im&&im.complete&&im.naturalWidth)x.drawImage(im,8,y,w,h);
+    if(i===PK.sel){x.globalCompositeOperation='lighter';x.globalAlpha=.45;if(im&&im.complete)x.drawImage(im,8,y,w,h);x.globalAlpha=1;x.globalCompositeOperation='source-over';}});
+  x.fillStyle='#ffce1f';const tri=(cy,up)=>{x.beginPath();x.moveTo(108,cy+(up?3:-3));x.lineTo(116,cy+(up?3:-3));x.lineTo(112,cy+(up?-2:2));x.fill();};
+  if(PK.px>2)tri(4,true);if(PK.px<pkMax()-2)tri(284,false);
+  const d=pkX.getImageData(0,0,224,288).data;img.data.set(d);present();}
+function pkTouch(S){const toY=e=>{const r=S.getBoundingClientRect();return (e.clientY-r.top)*288/r.height;};
+  S.onpointerdown=e=>{PK.drag={y:toY(e),start:PK.px,moved:false,t:performance.now()};S.setPointerCapture(e.pointerId);};
+  S.onpointermove=e=>{const d=PK.drag;if(!d)return;const dy=toY(e)-d.y;if(Math.abs(dy)>5)d.moved=true;if(!d.moved)return;
+    let px=d.start-dy;const m=pkMax();if(px<0)px*=0.35;if(px>m)px=m+(px-m)*0.35;PK.px=px;};
+  S.onpointerup=e=>{const d=PK.drag;if(!d)return;PK.drag=null;
+    if(!d.moved){const i=Math.floor((toY(e)+PK.px)/PK_SLOT);if(i>=0&&i<PK.ids.length){const g=PK.ids[i];PK.sel=i;   // a tap picks that game
+      setTimeout(()=>{hidePicker();pool=savedGames[g];initAudio();tryStart();},180);}return;}
+    const dy=toY(e)-d.y,fast=Math.abs(dy)/(performance.now()-d.t)>0.12;let np=Math.round(PK.px/PK_SLOT);if(fast)np=Math.round(d.start/PK_SLOT)+(dy<0?1:-1);
+    PK.pos=Math.max(0,Math.min(Math.round(pkMax()/PK_SLOT),np));};
+  S.onpointercancel=()=>{PK.drag=null;};}
 function showPicker(){pkFull=false;$('picker').classList.add('show');uiPaused=true;renderPicker();}
 // clean screen: tapping the dimmed cabinet (not the screen) goes back to the game that's running
 $('picker').addEventListener('click',e=>{if($('picker').classList.contains('clean')&&e.target.id==='picker'&&mach)hidePicker();});
 function hidePicker(){$('picker').classList.remove('show');document.documentElement.classList.remove('pkclean');$('picker').style.clipPath='';uiPaused=false;}
 $('pkClose').onclick=()=>{if(mach)hidePicker();};
 $('pkAdd').onclick=()=>{hidePicker();initAudio();$('file').click();};
-$('sGames').onclick=()=>{toggleSettings(false);showPicker();};
+$('sGames').onclick=()=>{toggleSettings(false);showPicker();pkFull=true;renderPicker();};
 // a picture for a game card: scaled down to at most 1600 px wide and kept on the phone
 $('pkImg').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f||!pkTarget)return;const g=pkTarget;
   const url=URL.createObjectURL(f),im=new Image();
@@ -3020,7 +3026,8 @@ function cocktailView(){const f=opts.cocktail&&mach&&mach.flip?1:0;if(f===flipSh
 function loop(t){cocktailView();
   acc+=t-last;last=t;if(acc>200)acc=FRAME;
   aiTick();
-  if(mach&&scr){drawArcadeScreen();acc=0;}
+  if(document.documentElement.classList.contains('pkclean')){pkDraw();acc=0;}
+  else if(mach&&scr){drawArcadeScreen();acc=0;}
   else if(mach&&!uiPaused&&AI.phase!=='search'){let n=0;const F=FRAME/opts.speed;updateGod();if(AI.phase!=='tape'&&!AI.msRun)mach.inp.dsw=dipValue();while(acc>=F&&n<8){updateInputs();if(AI.phase==='search'||AI.stall)break;mach.frame();sndPush();hsFrame();acc-=F;n++;}
     if(AI.phase!=='search'){const fb=mach.fb;for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x++)out32[ro+x]=fb[(223-x)*288+y];}
     present();}}
