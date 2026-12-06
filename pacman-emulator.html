@@ -97,6 +97,7 @@ html,body{height:100%;overflow:hidden;background:#000 !important;color:#fff;font
 .coinbtn.gone{visibility:hidden}
 .coinghost{position:fixed;left:0;top:0;width:46px;height:46px;z-index:59;pointer-events:none;opacity:0}
 .coinfly{position:fixed;left:0;top:0;z-index:71;pointer-events:none;will-change:transform}
+.coinspark{position:fixed;z-index:72;pointer-events:none;background:radial-gradient(circle,#fff 0 18%,transparent 19%),linear-gradient(90deg,transparent 42%,#fff6c8 50%,transparent 58%),linear-gradient(0deg,transparent 42%,#fff6c8 50%,transparent 58%);filter:drop-shadow(0 0 3px #ffd83a)}
 /* right-side round buttons */
 .sndbtn,.coinbtn,.lifebtn,.skipbtn{position:fixed;right:16px;z-index:60;width:40px;height:40px;padding:0;cursor:pointer;background:none;border:0;line-height:0;touch-action:none;transition:transform .08s}
 .sndbtn{bottom:calc(16px + env(safe-area-inset-bottom));color:#ffce1f;filter:drop-shadow(0 0 4px rgba(255,206,31,.5))}
@@ -327,7 +328,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 78</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 79</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1572,24 +1573,48 @@ function coinDrop(){
     const w=th<22.5?FW[0]+(FW[1]-FW[0])*th/22.5:FW[1]+(FW[2]-FW[1])*(th-22.5)/22.5,sc=w/FW[f];
     const l=0.5+(FL[f]-0.5)*sc,r=0.5+(FR[f]-0.5)*sc;                                 // squashed about the middle
     return {f,sc,bot:dir<0?1-l:r,top:dir<0?1-r:l};};                                 // turned a quarter: picture's side becomes bottom
-  // one continuous motion: roll 0-0.65 s, tip 0.52-0.80 s, slide in 0.70-1.25 s (the slide starts before the
-  // tip ends, so it never pauses at 45). It vanishes exactly at the bottom edge of the black slot.
-  const x0=R.left,y0=R.top,s0=R.width,x1=cx-S/2,t0=performance.now(),TR=650,TS=520,TE=800,SS=700,SE=1250;
+  // one continuous motion: roll, tip to 45 (starting as the roll ends), slide in (starting before the tip ends).
+  // It vanishes exactly at the bottom edge of the black slot.
+  // FLAIR: every drop uses the next of 5 styles (the owner picks which to keep):
+  //   1 POP     hops up toward you, bigger, with a shadow       2 SPIN  hops and spins once in the air
+  //   3 BOUNCE  lands on the slot and bounces twice             4 WOBBLE rocks on its edge before dropping
+  //   5 SPARKLE a burst of glints as it disappears
+  let sty=0;try{sty=(+(localStorage.getItem('pacemu-coin-style')||0))%5;localStorage.setItem('pacemu-coin-style',String((sty+1)%5));}catch(e){}
+  fx('coinFx',(sty+1)+' '+['POP','SPIN','BOUNCE','WOBBLE','SPARKLE'][sty]);
+  const HOLD=sty===2?360:sty===3?420:0;                                               // bounce/wobble happen on the slot before the tip
+  const x0=R.left,y0=R.top,s0=R.width,x1=cx-S/2,t0=performance.now(),TR=sty<=1?760:650;
+  const TS=HOLD?TR+HOLD:TR-130,TE=TS+280,SS=TE-100,SE=SS+550;
   const dist=Math.hypot(x1-x0,restY-S-y0),rollDeg=dist/((s0+S)/4)*180/Math.PI;
   const extra=Math.max(0,Math.round((rollDeg-90)/360)),ROT=dir*(90+360*extra);       // rolls about as far as it travels, ends a quarter-turn round
   const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,cl=v=>Math.min(1,Math.max(0,v));
   (function frame(now){const t=now-t0;
-    const k=ease(cl(t/TR)),th=45*ease(cl((t-TS)/(TE-TS))),u=cl((t-SS)/(SE-SS)),e=u*u*(1.6-0.6*u);   // slide: eases in, but already moving when the tip ends
-    const P=pose(th),sz=(s0+(S-s0)*k)*(1-0.25*e);
-    const rest=restY-P.bot*sz,travel=((lineY-restY)+(P.bot-P.top)*sz)*e;             // from resting on the slot to fully through it
-    const x=x0+(x1+(S-sz)/2-x0)*k,y=y0+(rest-y0)*k+travel;
-    d.style.width=d.style.height=sz+'px';d.style.transform=`translate(${x}px,${y}px)`;
-    d.style.clipPath=`inset(0 0 ${Math.max(0,y+sz-lineY)}px 0)`;                         // hidden below the bottom edge of the slot
-    im.src=COIN_SPIN[P.f];im.style.transform=`rotate(${ROT*k}deg) scaleX(${P.sc})`;
+    const kr=cl(t/TR),k=ease(kr),th=45*ease(cl((t-TS)/(TE-TS))),u=cl((t-SS)/(SE-SS)),e=u*u*(1.6-0.6*u);
+    const P=pose(th);let sz=(s0+(S-s0)*k)*(1-0.25*e);
+    const hop=(sty<=1)?Math.sin(Math.PI*kr):0;                                         // pop / spin: up toward you and back down
+    sz*=1+0.28*hop;
+    const rest=restY-P.bot*sz,travel=((lineY-restY)+(P.bot-P.top)*sz)*e;
+    let x=x0+(x1+(S-sz)/2-x0)*k,y=y0+(rest-y0)*k+travel-46*hop,wob=0;
+    if(HOLD&&t>TR&&t<TS){const h=(t-TR)/HOLD;
+      if(sty===2)y-=S*0.42*Math.abs(Math.sin(Math.PI*2*h))*(1-h)*(h<.5?1:.55);         // two bounces, the second smaller
+      else wob=16*Math.sin(Math.PI*4*h)*(1-h);}                                         // rocks on its edge, settling
+    d.style.width=d.style.height=sz+'px';d.style.transformOrigin=`50% ${P.bot*100}%`;
+    d.style.transform=`translate(${x}px,${y}px) rotate(${wob}deg)`;
+    d.style.clipPath=hop>0.02?'none':`inset(0 0 ${Math.max(0,y+sz-lineY)}px 0)`;      // hidden below the bottom edge of the slot
+    d.style.filter=hop>0.02?`drop-shadow(0 ${(14*hop).toFixed(1)}px ${(8*hop).toFixed(1)}px rgba(0,0,0,.55))`:'';
+    let f=P.f,sc=P.sc;
+    if(sty===1&&kr>0.12&&kr<0.88){f=Math.floor((kr-0.12)/0.76*16)%16;sc=1;}           // one full spin in the air (the real frames)
+    im.src=COIN_SPIN[f];im.style.transform=`rotate(${ROT*k}deg) scaleX(${sc})`;
     if(t<SE){requestAnimationFrame(frame);return;}
+    if(sty===4)coinSparkle(cx,H.top+H.height/2);
     d.remove();insertCoin();clink();if(!coinLearned){coinLearned=true;try{localStorage.setItem('pacemu-coin-learned','1');}catch(e){}}
     const door=$('coinDoor');door.classList.add('lit');setTimeout(()=>door.classList.remove('lit'),350);
     setTimeout(coinRollIn,250);})(t0);}
+function coinSparkle(x,y){                          // a burst of little star glints at the slot
+  for(let n=0;n<9;n++){const g=document.createElement('i');g.className='coinspark';document.body.appendChild(g);
+    const a=-Math.PI*(0.08+0.84*n/8)+(Math.random()-.5)*.25,r=26+Math.random()*22,sz=8+Math.random()*8;
+    g.style.width=g.style.height=sz+'px';g.style.left=(x-sz/2)+'px';g.style.top=(y-sz/2)+'px';
+    g.animate([{transform:'translate(0,0) scale(.2) rotate(0deg)',opacity:1},{transform:`translate(${Math.cos(a)*r*.6}px,${Math.sin(a)*r*.6}px) scale(1) rotate(45deg)`,opacity:1,offset:.45},{transform:`translate(${Math.cos(a)*r}px,${Math.sin(a)*r}px) scale(.3) rotate(90deg)`,opacity:0}],
+      {duration:520+Math.random()*200,easing:'ease-out'}).onfinish=()=>g.remove();}}
 function coinRollIn(){                                // a new token rolls in from the screen edge, on its rim
   const btn=$('coinBtn');btn.classList.remove('gone','hop');const R=btn.getBoundingClientRect(),fromRight=!document.documentElement.classList.contains('land-r');
   const dist=fromRight?innerWidth+8-R.left:-(R.right+8),turns=dist/(R.width/2)*180/Math.PI;
@@ -1731,7 +1756,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=78;
+const APP_VERSION=79;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
