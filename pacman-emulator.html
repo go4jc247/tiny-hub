@@ -246,6 +246,8 @@ html.land-r .crt-panel{right:auto;left:calc(6px + env(safe-area-inset-left));top
 .ai-banner.show{display:block}
 .ai-row{display:flex;gap:8px}.ai-row .set-btn{flex:1}
 .ai-stat{font-size:7px;color:#9fd0ff;line-height:1.8;text-align:left;white-space:pre-wrap;background:#05070e;border:1px solid #16386b;border-radius:6px;padding:7px;max-height:30vh;overflow:auto}
+.set-page{display:none;flex-direction:column;gap:9px}.set-page.show{display:flex}
+.set-back{color:#19e7e7!important;border-color:#19e7e7!important}
 .set-note{font-size:6px;color:#888;line-height:1.8;text-align:center}
 </style>
 </head>
@@ -333,29 +335,39 @@ this phone, so you only do it once.</div>
 </div></div>
 <input type="file" id="pkImg" accept="image/*" style="display:none">
 <div id="settings"><div class="set-box">
-  <div class="set-title">SETTINGS</div>
-  <button class="set-btn" id="sSound">SOUND: ON</button>
-  <button class="set-btn cyan" id="sCrt">CRT: ON</button>
-  <button class="set-btn cyan" id="sGames">GAMES</button>
+  <div class="set-page show" data-page="main"><div class="set-title">SETTINGS</div>
+  <button class="set-btn cyan" id="sGames">GAMES (MAIN SCREEN)</button>
+  <button class="set-btn cyan" data-go="av">SOUND &amp; DISPLAY &gt;</button>
+  <button class="set-btn cyan" data-go="play">GAME OPTIONS &gt;</button>
   <button class="set-btn cyan" id="sRoster">HIGH SCORES</button>
   <button class="set-btn cyan" id="sAI">AI MODE</button>
-  <button class="set-btn" id="sGod">GOD MODE: OFF</button>
-  <button class="set-btn" id="sSpeed">GAME SPEED: 1X</button>
-  <button class="set-btn" id="sLives">STARTING LIVES: 3</button>
-  <button class="set-btn" id="sBonus">BONUS LIFE: 10000</button>
-  <button class="set-btn" id="sCocktail">CABINET: UPRIGHT</button>
-  <button class="set-btn" id="sDiff">DIFFICULTY: NORMAL</button>
-  <div class="set-note">LIVES / BONUS / DIFFICULTY APPLY TO THE NEXT GAME</div>
+  <button class="set-btn cyan" data-go="sys">ROMS &amp; SYSTEM &gt;</button>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 98</div></div>
+  <div class="set-page" data-page="av"><div class="set-title">SOUND &amp; DISPLAY</div>
+  <button class="set-btn" id="sSound">SOUND: ON</button>
+  <button class="set-btn cyan" id="sCrt">CRT: ON</button>
   <button class="set-btn cyan" id="sGap">TOP GAP: AUTO</button>
   <div class="crt-lbl" style="margin:0"><span>TOP GAP</span><span id="gapVal"></span></div>
   <input id="gapSlider" type="range" min="0" max="140" step="1" style="width:100%;accent-color:#19e7e7">
-  <button class="set-btn cyan" id="sInfo">DEVICE INFO</button>
+  <button class="set-btn set-back" data-go="main">&lt; BACK</button></div>
+  <div class="set-page" data-page="play"><div class="set-title">GAME OPTIONS</div>
+  <button class="set-btn" id="sSpeed">GAME SPEED: 1X</button>
+  <button class="set-btn" id="sLives">STARTING LIVES: 3</button>
+  <button class="set-btn" id="sBonus">BONUS LIFE: 10000</button>
+  <button class="set-btn" id="sDiff">DIFFICULTY: NORMAL</button>
+  <div class="set-note">LIVES / BONUS / DIFFICULTY APPLY TO THE NEXT GAME</div>
+  <button class="set-btn" id="sCocktail">CABINET: UPRIGHT</button>
+  <button class="set-btn" id="sGod">GOD MODE: OFF</button>
+  <button class="set-btn set-back" data-go="main">&lt; BACK</button></div>
+  <div class="set-page" data-page="sys"><div class="set-title">ROMS &amp; SYSTEM</div>
   <button class="set-btn cyan" id="sLoad">LOAD ROM ZIP</button>
+  <button class="set-btn cyan" id="sEditGames">EDIT GAME LIST</button>
   <button class="set-btn cyan" id="sReset">RESET GAME</button>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
+  <button class="set-btn cyan" id="sInfo">DEVICE INFO</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 97</div>
+  <button class="set-btn set-back" data-go="main">&lt; BACK</button></div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1848,7 +1860,9 @@ function freeLife(){
 tap('lifeBtn',freeLife,600);
 
 // ---------- settings ----------
-function toggleSettings(force){const s=$('settings');const on=force!==undefined?force:!s.classList.contains('show');s.classList.toggle('show',on);uiPaused=on&&inPlay();}
+function setPage(k){document.querySelectorAll('#settings .set-page').forEach(e=>e.classList.toggle('show',e.dataset.page===k));const bx=document.querySelector('#settings .set-box');if(bx)bx.scrollTop=0;}
+document.addEventListener('click',e=>{const g=e.target.closest('#settings [data-go]');if(g)setPage(g.dataset.go);});
+function toggleSettings(force){const s=$('settings');const on=force!==undefined?force:!s.classList.contains('show');if(on)setPage('main');s.classList.toggle('show',on);uiPaused=on&&inPlay();}
 tap('sndBtn',()=>toggleSettings(true),600);
 $('sClose').onclick=()=>toggleSettings(false);
 $('sGap').onclick=()=>{try{localStorage.setItem('pacemu-topgap','auto');}catch(e){}fixTopGap();crtPat=null;};
@@ -2079,7 +2093,7 @@ addEventListener('resize',()=>{crtPat=null;});
 crtRefresh();
 crtPowerOn();
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=97;
+const APP_VERSION=98;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -3052,7 +3066,8 @@ $('picker').addEventListener('click',e=>{if($('picker').classList.contains('clea
 function hidePicker(){$('picker').classList.remove('show');document.documentElement.classList.remove('pkclean');$('picker').style.clipPath='';uiPaused=false;}
 $('pkClose').onclick=()=>{if(mach)hidePicker();};
 $('pkAdd').onclick=()=>{hidePicker();initAudio();$('file').click();};
-$('sGames').onclick=()=>{toggleSettings(false);showPicker();pkFull=true;renderPicker();};
+$('sGames').onclick=()=>{toggleSettings(false);showPicker();};
+$('sEditGames').onclick=()=>{toggleSettings(false);showPicker();pkFull=true;renderPicker();};
 // a picture for a game card: scaled down to at most 1600 px wide and kept on the phone
 $('pkImg').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f||!pkTarget)return;const g=pkTarget;
   const url=URL.createObjectURL(f),im=new Image();
