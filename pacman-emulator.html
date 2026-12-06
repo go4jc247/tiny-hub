@@ -29,7 +29,14 @@ html,body{height:100%;overflow:hidden;background:#000 !important;color:#fff;font
 .crtvig,.crtband,.crtstatic,.crtpower{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;display:none}
 .crtband{height:16%;mix-blend-mode:screen}
 .crtstatic{image-rendering:pixelated;mix-blend-mode:screen}
-.crtpower{background:radial-gradient(ellipse at center,#fff 0%,#e8f4ff 45%,#9fc4ff 100%);opacity:0}
+.crtpower{background:#000;overflow:hidden;z-index:6}
+.crtpower i{position:absolute;display:block}
+.pw-raster{inset:0;transform:scaleY(0);
+  background:linear-gradient(to bottom,rgba(255,255,255,0) 0%,rgba(255,255,255,.34) 16%,rgba(255,255,255,0) 32%,rgba(255,255,255,0) 50%,rgba(255,255,255,.30) 66%,rgba(255,255,255,0) 82%),
+    repeating-linear-gradient(to bottom,rgba(0,0,0,.22) 0 1px,rgba(0,0,0,0) 1px 3px),linear-gradient(#5d5f63,#6c6e72 50%,#5d5f63);
+  background-size:100% 70%,100% 100%,100% 100%}
+.pw-line{left:0;right:0;top:50%;height:3px;margin-top:-1.5px;background:#fff;box-shadow:0 0 6px 2px rgba(210,225,255,.95),0 0 18px 4px rgba(160,190,255,.5);transform:scaleX(0);opacity:0}
+.pw-dot{left:50%;top:50%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#fff;box-shadow:0 0 8px 3px rgba(220,235,255,.95),0 0 22px 8px rgba(160,190,255,.45);transform:scale(0)}
 .crtglow{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;background:transparent;image-rendering:auto;mix-blend-mode:screen;opacity:0}
 #game{display:block;width:100%;height:auto;background:#000;image-rendering:pixelated;image-rendering:crisp-edges}
 .deck{flex:1 1 auto;min-height:200px;position:relative;display:flex;align-items:center;justify-content:space-evenly;gap:10px;
@@ -253,7 +260,7 @@ html.land-r .crt-panel{right:auto;left:calc(6px + env(safe-area-inset-left));top
 <div id="topcap"></div>
 <div class="cabinet">
   <div class="screen"><div class="screenwrap">
-    <canvas id="game" width="224" height="288"></canvas><canvas id="crtGlowA" class="crtglow" width="224" height="288"></canvas><canvas id="crtGlowB" class="crtglow" width="224" height="288"></canvas><div class="pk-screen" id="pkScreen"></div><canvas id="crt"></canvas><div class="crtvig" id="crtVig"></div><div class="crtband" id="crtBand"></div><canvas class="crtstatic" id="crtStatic" width="75" height="96"></canvas><div class="crtpower" id="crtPower"></div><div class="ai-banner" id="aiBanner"></div>
+    <canvas id="game" width="224" height="288"></canvas><canvas id="crtGlowA" class="crtglow" width="224" height="288"></canvas><canvas id="crtGlowB" class="crtglow" width="224" height="288"></canvas><div class="pk-screen" id="pkScreen"></div><canvas id="crt"></canvas><div class="crtvig" id="crtVig"></div><div class="crtband" id="crtBand"></div><canvas class="crtstatic" id="crtStatic" width="75" height="96"></canvas><div class="crtpower" id="crtPower"><i class="pw-raster"></i><i class="pw-line"></i><i class="pw-dot"></i></div><div class="ai-banner" id="aiBanner"></div>
     <div id="overlay">
       <div class="ov-title">PAC-MAN<br>ARCADE EMULATOR</div>
       <div id="msg">Load your MAME <b>pacman.zip</b>
@@ -355,7 +362,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 85</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 86</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1874,10 +1881,13 @@ function applyCRT(){
   const off=((performance.now()/1000)*(crtLam/CRT_PERIOD_SEC))%crtLam;
   cctx.clearRect(0,0,W,H);cctx.save();cctx.translate(0,off);cctx.fillStyle=crtPat;cctx.fillRect(0,-off-crtLam,W,H+crtLam*2);cctx.restore();}
 // ---------- CRT: every effect has its own switch; one that's off doesn't run at all ----------
-const CX={en:{scan:1,trail:1,glow:1,pic:1,curve:0,vig:1,band:0,jit:0,flick:0,stat:0,roll:0,pwr:1},
-  curve:0.08,vig:0.45,band:{ev:14,st:0.5},jit:{ev:25,st:0.5},flick:{ev:18,st:0.5},stat:{ev:35,st:0.5},roll:{ev:50,st:0.5}};
+const DSCALE={band:1,jit:0.25,flick:0.5,stat:0.1,roll:0.1},CURVE_MAX=0.10,VIG_MAX=1.9;
+const CX={v:2,en:{scan:1,trail:1,glow:1,pic:1,curve:0,vig:1,band:0,jit:0,flick:0,stat:0,roll:0,pwr:1},
+  curve:0.8,vig:0.24,band:{ev:14,st:0.5},jit:{ev:25,st:0.5},flick:{ev:18,st:0.5},stat:{ev:35,st:0.5},roll:{ev:50,st:0.5}};   // curve and vig are slider fractions
 try{const s=JSON.parse(localStorage.getItem('pacemu-crt2')||'null');if(s){Object.assign(CX.en,s.en||{});for(const k of ['curve','vig'])if(typeof s[k]==='number')CX[k]=s[k];
-  for(const k of ['band','jit','flick','stat','roll'])if(s[k])Object.assign(CX[k],s[k]);}}catch(e){}
+  for(const k of ['band','jit','flick','stat','roll'])if(s[k])Object.assign(CX[k],s[k]);
+  if(s.v!==2){for(const k in DSCALE)CX[k].st=Math.min(1,CX[k].st/DSCALE[k]);           // settings saved before the rescale keep their look
+    if(typeof s.curve==='number')CX.curve=Math.min(1,s.curve/CURVE_MAX);if(typeof s.vig==='number')CX.vig=Math.min(1,s.vig/VIG_MAX);}}}catch(e){}
 function crt2Save(){try{localStorage.setItem('pacemu-crt2',JSON.stringify(CX));}catch(e){}}
 // SCREEN CURVE: the picture is redrawn bent like the bulging glass (a small WebGL pass over the 224x288 frame)
 const curveCv=document.createElement('canvas');curveCv.className='crtcurve';$('game').after(curveCv);
@@ -1906,15 +1916,16 @@ function curveDraw(){
   if(!on)return;const r=curveCv.getBoundingClientRect(),dpr=window.devicePixelRatio||1,w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));
   if(curveCv.width!==w||curveCv.height!==h){curveCv.width=w;curveCv.height=h;}
   gl.viewport(0,0,w,h);gl.bindTexture(gl.TEXTURE_2D,glTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,$('game'));
-  gl.uniform1f(glU.k,CX.curve);gl.uniform2f(glU.ts,224,288);gl.uniform1f(glU.sc,w/224);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);}
+  gl.uniform1f(glU.k,CX.curve*CURVE_MAX);gl.uniform2f(glU.ts,224,288);gl.uniform1f(glU.sc,w/224);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);}
 // EDGE DARKENING: corners and edges dimmer, like the beam hitting the glass at an angle
 let vigKey='';
 function vigDraw(on){const key=on+'|'+CX.vig+'|'+(on&&CX.en.curve);if(key===vigKey)return;vigKey=key;const v=$('crtVig');v.style.display=on?'block':'none';
-  if(on){const a=CX.vig;v.style.background=`radial-gradient(ellipse 78% 72% at 50% 50%,rgba(0,0,0,0) 52%,rgba(0,0,0,${(a*0.55).toFixed(2)}) 82%,rgba(0,0,0,${Math.min(1,a*1.25).toFixed(2)}) 100%)`;
-    v.style.borderRadius=CX.en.curve?'7%':'';v.style.boxShadow=CX.en.curve?`inset 0 0 0 2px #000,inset 0 0 18px 6px rgba(0,0,0,${(a*0.9).toFixed(2)})`:'';}}
+  if(on){const a=CX.vig*VIG_MAX;v.style.background=`radial-gradient(ellipse 78% 72% at 50% 50%,rgba(0,0,0,0) ${Math.max(18,52-a*14).toFixed(0)}%,rgba(0,0,0,${Math.min(.92,a*0.55).toFixed(2)}) 82%,rgba(0,0,0,${Math.min(1,a*1.25).toFixed(2)}) 100%)`;
+    v.style.borderRadius=CX.en.curve?'7%':'';v.style.boxShadow=CX.en.curve?`inset 0 0 0 2px #000,inset 0 0 18px 6px rgba(0,0,0,${Math.min(1,a*0.9).toFixed(2)})`:'';}}
 // DISTORTIONS: each can be on or off, with how often it happens (on average) and how strong it is
 const DK=['band','jit','flick','stat','roll'],DS={};for(const k of DK)DS[k]={next:0,t0:0,on:false};
 const DDUR={band:2600,jit:220,flick:200,stat:380,roll:520};
+const dst=k=>CX[k].st*DSCALE[k];
 function distStart(k,now){DS[k].on=true;DS[k].t0=now;if(k==='jit')DS[k].seed=Math.random();}
 let swT='',swF='';
 function distTick(now,live){
@@ -1923,7 +1934,7 @@ function distTick(now,live){
     if(!live||!CX.en[k]){d.on=false;d.next=0;continue;}
     if(!d.next)d.next=now+CX[k].ev*1000*(0.4+Math.random()*1.2);
     if(now>=d.next&&!d.on){distStart(k,now);d.next=now+CX[k].ev*1000*(0.4+Math.random()*1.2);}
-    if(!d.on)continue;const u=(now-d.t0)/DDUR[k],st=CX[k].st;if(u>=1){d.on=false;continue;}
+    if(!d.on)continue;const u=(now-d.t0)/DDUR[k],st=dst(k);if(u>=1){d.on=false;continue;}
     if(k==='jit'){tx+=(Math.random()-.5)*14*st;sk+=(Math.random()-.5)*4*st;}                     // a quick sideways tear/jump
     else if(k==='flick')br*=1-0.45*st*(Math.sin(u*Math.PI*4)>0?1:0.3);                          // the picture dips twice
     else if(k==='roll')ty+=(u<0.7?Math.sin(u/0.7*Math.PI/2):1-(u-0.7)/0.3)*22*st;                 // vertical hold slips, then catches
@@ -1932,35 +1943,39 @@ function distTick(now,live){
   const sw=$('game').parentElement;if(T!==swT){sw.style.transform=T;swT=T;}if(F!==swF){sw.style.filter=F;swF=F;}
   // rolling band: a pale bar drifting down the picture
   const B=$('crtBand'),bd=DS.band;
-  if(bd.on){const u=(now-bd.t0)/DDUR.band,st=CX.band.st;B.style.display='block';B.style.top=(-16+u*132).toFixed(1)+'%';
+  if(bd.on){const u=(now-bd.t0)/DDUR.band,st=dst('band');B.style.display='block';B.style.top=(-16+u*132).toFixed(1)+'%';
     B.style.background=`linear-gradient(rgba(255,255,255,0),rgba(200,220,255,${(0.10*st).toFixed(3)}) 40%,rgba(255,255,255,${(0.22*st).toFixed(3)}) 55%,rgba(0,0,0,${(0.18*st).toFixed(3)}) 62%,rgba(255,255,255,0))`;}
   else if(B.style.display!=='none')B.style.display='none';
   // static: a burst of snow
   const S=$('crtStatic'),sd=DS.stat;
-  if(sd.on){S.style.display='block';const u=(now-sd.t0)/DDUR.stat;S.style.opacity=((0.18+0.4*CX.stat.st)*Math.sin(u*Math.PI)).toFixed(3);
+  if(sd.on){S.style.display='block';const u=(now-sd.t0)/DDUR.stat;S.style.opacity=(0.22*CX.stat.st*Math.sin(u*Math.PI)).toFixed(3);   // 100% = the old 10% setting
     const sc=S.getContext('2d'),id=sc.createImageData(75,96),q=new Uint32Array(id.data.buffer);for(let i=0;i<q.length;i++){const g=(Math.random()*255)|0;q[i]=0xFF000000|(g<<16)|(g<<8)|g;}sc.putImageData(id,0,0);}
   else if(S.style.display!=='none')S.style.display='none';}
 function crtExtras(pk){
   const live=crtOn&&(!!mach||pk);
   vigDraw(live&&CX.en.vig);distTick(performance.now(),live);}
-// POWER-ON: a blank screen, then the bright line that opens out into the picture, then it settles
+// POWER-ON (like a real set warming up): black; a bright dot in the middle; it stretches sideways into a
+// thin line; the line opens up and down into a grey glowing raster with soft bands rolling through it;
+// then the picture fades in through it and the bands die away. About 2.6 s.
 function crtPowerOn(){
-  if(!crtOn||!CX.en.pwr)return;const sw=$('game').parentElement,P=$('crtPower');P.style.display='block';
-  const ease='cubic-bezier(.3,.7,.3,1)';
-  sw.animate([{transform:'scale(0,0.004)',filter:'brightness(0)'},{transform:'scale(0,0.004)',filter:'brightness(0)',offset:.22},{transform:'scale(1,0.006)',filter:'brightness(4)',offset:.36},
-    {transform:'scale(1,1)',filter:'brightness(2.2) blur(1px)',offset:.62},{transform:'scale(1,1)',filter:'brightness(1)'}],{duration:1500,easing:ease});
-  P.animate([{opacity:1},{opacity:1,offset:.5},{opacity:.55,offset:.66},{opacity:0}],{duration:1500,easing:'linear'}).onfinish=()=>{P.style.display='none';};}
+  if(!crtOn||!CX.en.pwr)return;const P=$('crtPower'),q=s=>P.querySelector(s);P.style.display='block';const D=2600,o=v=>v/D;
+  q('.pw-dot').animate([{transform:'scale(0)',opacity:1},{transform:'scale(0)',offset:o(250)},{transform:'scale(1.2)',offset:o(480)},{transform:'scale(1)',offset:o(650)},{transform:'scale(1)',opacity:1,offset:o(760)},{transform:'scale(.6)',opacity:0,offset:o(900)},{opacity:0}],{duration:D,fill:'forwards'});
+  q('.pw-line').animate([{transform:'scaleX(0)',opacity:0},{transform:'scaleX(0)',opacity:1,offset:o(640),easing:'ease-out'},{transform:'scaleX(1)',opacity:1,offset:o(900)},{transform:'scaleX(1) scaleY(1)',opacity:1,offset:o(1020)},{transform:'scaleX(1) scaleY(4)',opacity:0,offset:o(1350)},{opacity:0}],{duration:D,fill:'forwards'});
+  const R=q('.pw-raster');
+  R.animate([{transform:'scaleY(0)'},{transform:'scaleY(0)',offset:o(980)},{transform:'scaleY(.04)',offset:o(1060),easing:'cubic-bezier(.3,.6,.3,1)'},{transform:'scaleY(1)',offset:o(1480)},{transform:'scaleY(1)'}],{duration:D,fill:'forwards'});
+  R.animate([{backgroundPosition:'0 -70%,0 0,0 0'},{backgroundPosition:'0 170%,0 0,0 0'}],{duration:D,easing:'linear'});   // the bands roll down
+  P.animate([{opacity:1},{opacity:1,offset:o(1700),easing:'ease-in'},{opacity:0}],{duration:D}).onfinish=()=>{P.style.display='none';};}
 // ---- the CRT panel ----
 const pct=v=>Math.round(v)+'%';
-const EV=k=>[['HOW OFTEN',3,120,1,()=>CX[k].ev,v=>CX[k].ev=v,v=>'~'+v+'s'],['STRENGTH',10,100,5,()=>Math.round(CX[k].st*100),v=>CX[k].st=v/100,pct]];
+const EV=k=>[['HOW OFTEN',3,120,1,()=>CX[k].ev,v=>CX[k].ev=v,v=>'~'+v+'s'],['STRENGTH',5,100,5,()=>Math.round(CX[k].st*100),v=>CX[k].st=v/100,pct]];
 const CRT_UI=[
   {k:'scan',name:'SCANLINES',sl:[['DARK LINE',0,50,1,()=>Math.round(CRT_DARK*100),v=>{CRT_DARK=v/100;crtPat=null;},v=>(v/100).toFixed(2)],['LIGHT LINE',0,15,1,()=>Math.round(CRT_LIGHT*100),v=>{CRT_LIGHT=v/100;crtPat=null;},v=>(v/100).toFixed(2)],
     ['ROLL TIME',10,80,1,()=>Math.round(CRT_PERIOD_SEC*10),v=>CRT_PERIOD_SEC=v/10,v=>(v/10).toFixed(1)+'s'],['LINE WIDTH',1,8,1,()=>CRT_WAVELEN_CSS,v=>{CRT_WAVELEN_CSS=v;crtPat=null;},v=>v+'px']]},
   {k:'trail',name:'PHOSPHOR TRAIL',sl:[['LENGTH',10,400,10,()=>Math.max(10,CRT_TRAIL),v=>CRT_TRAIL=v,v=>v+'ms']]},
   {k:'glow',name:'GLOW',sl:[['AMOUNT',0,100,1,()=>Math.round(CRT_GLOW*100),v=>CRT_GLOW=v/100,pct],['SPREAD',1,12,1,()=>CRT_SPREAD,v=>CRT_SPREAD=v,v=>v+'px']]},
   {k:'pic',name:'PICTURE',sl:[['BRIGHTNESS',50,200,5,()=>Math.round(CRT_BRIGHT*100),v=>CRT_BRIGHT=v/100,pct],['CONTRAST',50,200,5,()=>Math.round(CRT_CONTRAST*100),v=>CRT_CONTRAST=v/100,pct],['VIBRANCE',0,300,5,()=>Math.round(CRT_VIBRANT*100),v=>CRT_VIBRANT=v/100,pct]]},
-  {k:'curve',name:'SCREEN CURVE',sl:[['BEND',2,30,1,()=>Math.round(CX.curve*100),v=>CX.curve=v/100,pct]]},
-  {k:'vig',name:'EDGE DARKENING',sl:[['AMOUNT',5,95,1,()=>Math.round(CX.vig*100),v=>CX.vig=v/100,pct]]},
+  {k:'curve',name:'SCREEN CURVE',sl:[['BEND',5,100,5,()=>Math.round(CX.curve*100),v=>CX.curve=v/100,pct]]},
+  {k:'vig',name:'EDGE DARKENING',sl:[['AMOUNT',5,100,1,()=>Math.round(CX.vig*100),v=>CX.vig=v/100,pct]]},
   {k:'band',name:'ROLLING BAND',sl:EV('band'),tr:1},
   {k:'jit',name:'PICTURE JUMP',sl:EV('jit'),tr:1},
   {k:'flick',name:'FLICKER',sl:EV('flick'),tr:1},
@@ -1989,7 +2004,7 @@ addEventListener('resize',()=>{crtPat=null;});
 crtRefresh();
 crtPowerOn();
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=85;
+const APP_VERSION=86;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
