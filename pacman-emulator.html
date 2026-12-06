@@ -328,7 +328,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 79</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 80</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1576,13 +1576,15 @@ function coinDrop(){
   // one continuous motion: roll, tip to 45 (starting as the roll ends), slide in (starting before the tip ends).
   // It vanishes exactly at the bottom edge of the black slot.
   // FLAIR: every drop uses the next of 5 styles (the owner picks which to keep):
-  //   1 POP     hops up toward you, bigger, with a shadow       2 SPIN  hops and spins once in the air
+  //   all of them lift toward you (bigger, with a shadow) on the way to the slot, then:
+  //   1 POP     the biggest lift                                2 SPIN  spins once in the air
   //   3 BOUNCE  lands on the slot and bounces twice             4 WOBBLE rocks on its edge before dropping
   //   5 SPARKLE a burst of glints as it disappears
   let sty=0;try{sty=(+(localStorage.getItem('pacemu-coin-style')||0))%5;localStorage.setItem('pacemu-coin-style',String((sty+1)%5));}catch(e){}
   fx('coinFx',(sty+1)+' '+['POP','SPIN','BOUNCE','WOBBLE','SPARKLE'][sty]);
   const HOLD=sty===2?360:sty===3?420:0;                                               // bounce/wobble happen on the slot before the tip
-  const x0=R.left,y0=R.top,s0=R.width,x1=cx-S/2,t0=performance.now(),TR=sty<=1?760:650;
+  const x0=R.left,y0=R.top,s0=R.width,x1=cx-S/2,t0=performance.now(),TR=760;
+  const HOP=[1,1,.7,.7,.8][sty];                                                       // every style lifts toward you on the way
   const TS=HOLD?TR+HOLD:TR-130,TE=TS+280,SS=TE-100,SE=SS+550;
   const dist=Math.hypot(x1-x0,restY-S-y0),rollDeg=dist/((s0+S)/4)*180/Math.PI;
   const extra=Math.max(0,Math.round((rollDeg-90)/360)),ROT=dir*(90+360*extra);       // rolls about as far as it travels, ends a quarter-turn round
@@ -1590,7 +1592,7 @@ function coinDrop(){
   (function frame(now){const t=now-t0;
     const kr=cl(t/TR),k=ease(kr),th=45*ease(cl((t-TS)/(TE-TS))),u=cl((t-SS)/(SE-SS)),e=u*u*(1.6-0.6*u);
     const P=pose(th);let sz=(s0+(S-s0)*k)*(1-0.25*e);
-    const hop=(sty<=1)?Math.sin(Math.PI*kr):0;                                         // pop / spin: up toward you and back down
+    const hop=HOP*Math.sin(Math.PI*kr);                                               // up toward you and back down
     sz*=1+0.28*hop;
     const rest=restY-P.bot*sz,travel=((lineY-restY)+(P.bot-P.top)*sz)*e;
     let x=x0+(x1+(S-sz)/2-x0)*k,y=y0+(rest-y0)*k+travel-46*hop,wob=0;
@@ -1756,7 +1758,7 @@ crtRefresh();
 
 
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=79;
+const APP_VERSION=80;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
