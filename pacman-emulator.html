@@ -112,6 +112,7 @@ html,body{height:100%;overflow:hidden;background:#000 !important;color:#fff;font
 .sndbtn:active,.coinbtn:active,.lifebtn:active,.skipbtn:active{transform:scale(.9)}
 html.p2flip body{transform:rotate(180deg);transform-origin:50% 50%;height:100dvh}
 html.ms .pac-only{display:none!important}
+html.jr .pac-only,html.jr #takeBtn,html.jr #sAI{display:none!important}
 /* ---------- MS. PAC-MAN: pink robot with a bow ---------- */
 .ms-only{display:none}html.ms .ms-only{display:inline}
 html.ms #rb-blue stop:nth-child(1){stop-color:#ffd6ec}html.ms #rb-blue stop:nth-child(2){stop-color:#ff6fb5}html.ms #rb-blue stop:nth-child(3){stop-color:#e0337f}html.ms #rb-blue stop:nth-child(4){stop-color:#9c1456}
@@ -142,6 +143,11 @@ html.ms #rb-fing stop:nth-child(1){stop-color:#fff8fc}html.ms #rb-fing stop:nth-
 html.pkclean .pk-screen{display:flex}
 html.pkclean #overlay,html.pkclean .ai-banner{display:none!important}
 .pk-screen .pk-ttl{color:#ffce1f;font-size:clamp(9px,3.2vw,14px);letter-spacing:2px;text-shadow:0 0 8px rgba(255,206,31,.6)}
+.pk-screen .pk-vp{position:relative;width:100%;flex:0 0 auto;height:68%;overflow:hidden;touch-action:none}
+.pk-screen .pk-track{will-change:transform}
+.pk-screen .pk-slot{display:flex;align-items:center;justify-content:center}
+.pk-screen .pk-more{position:absolute;left:50%;transform:translateX(-50%);font-size:9px;color:#ffce1f;opacity:0;transition:opacity .2s;pointer-events:none;text-shadow:0 0 6px rgba(255,206,31,.7)}
+.pk-screen .pk-more.up{top:0}.pk-screen .pk-more.dn{bottom:0}
 .pk-screen .pk-pic{width:100%;aspect-ratio:1600/508;background:center/contain no-repeat;cursor:pointer;transition:transform .12s,filter .12s;border-radius:6px}
 .pk-screen .pk-pic:active{transform:scale(.97)}
 .pk-screen .pk-pic.chosen{filter:brightness(1.35) drop-shadow(0 0 10px rgba(255,255,255,.5))}
@@ -349,7 +355,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 84</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 85</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -645,10 +651,111 @@ function unzip(buf){
   return files;
 }
 
+
+// ==================== Jr. Pac-Man ====================
+const JR_TABLE=[[193,0],[2,128],[4,0],[6,128],[3,0],[2,128],[9,0],[4,128],[39272,0],[1,128],[2,0],[1,128],[9,0],[2,128],[9,0],[1,128],[175,0],[14,4],[2,0],[4,4],[30,0],[1,128],[2,0],[1,128],[2,0],[2,128],[9,0],[2,128],[9,0],[2,128],[131,0],[1,4],[1,1],[1,0],[2,5],[1,0],[3,4],[3,1],[2,0],[1,4],[3,1],[3,0],[3,4],[1,1],[46,0],[120,1],[1,4],[1,5],[1,0],[1,1],[1,4],[2,0],[1,1],[1,4],[2,0],[1,1],[1,4],[2,0],[1,1],[1,4],[1,5],[1,0],[1,1],[1,4],[2,0],[1,1],[1,4],[2,0],[1,1],[1,4],[1,5],[1,0],[432,1],[1,0],[2,1],[173,0],[49,1],[92,0],[5,1],[24654,0]];
+// ---------- Jr. Pac-Man (Bally Midway, 1983) ----------
+// Same board family as Pac-Man (Z80 at 3.072 MHz, 60.6 Hz, Namco 3-voice sound), with:
+//  - 40K of program ROM (0000-3FFF, 8000-DFFF), scrambled by PALs; undone with MAME's XOR table
+//  - a playfield 54 tiles tall in the board's own orientation (the maze is wider than the screen on
+//    the cabinet's turned monitor), scrolled per column; the 4 edge columns (score lines) don't scroll
+//  - two tile banks, two sprite banks, a palette bank, a colour-table bank and a
+//    "background in front of sprites" switch
+// Everything here follows MAME's jrpacman.cpp / pacman_v.cpp.
+const JR_FILES={'jrp8d.bin':0x0000,'jrp8e.bin':0x2000,'jrp8h.bin':0x8000,'jrp8j.bin':0xa000,'jrp8k.bin':0xc000};
+const JR_CRC={0xe3fa972e:'jrp8d.bin',0xec889e94:'jrp8e.bin',0x35f1fc6e:'jrp8h.bin',0x9737099e:'jrp8j.bin',0x5252dd97:'jrp8k.bin',
+  0x0527ff9b:'jrp2c.bin',0x73477193:'jrp2e.bin',0x029d35c4:'jrprom.9e',0xeee34a79:'jrprom.9f',0x9f6ea9d8:'jrprom.9p',0xa9cc86bf:'jrprom.7p'};
+function jrIdentify(pool){
+  const got={};
+  for(const f of pool){if(!f.data)continue;const name=JR_CRC[crc32(f.data)];if(name)got[name]=f.data;}
+  const need=['jrp8d.bin','jrp8e.bin','jrp8h.bin','jrp8j.bin','jrp8k.bin','jrp2c.bin','jrp2e.bin','jrprom.9e','jrprom.9f','jrprom.9p','jrprom.7p'];
+  const missing=need.filter(n=>!got[n]);
+  if(missing.length)return {missing};
+  const rom=new Uint8Array(0x10000);
+  for(const n in JR_FILES)rom.set(got[n],JR_FILES[n]);
+  let A=0;for(const [c,v] of JR_TABLE)for(let j=0;j<c;j++)rom[A++]^=v;       // undo the PAL scrambling
+  const pal=new Uint8Array(32);for(let i=0;i<32;i++)pal[i]=(got['jrprom.9e'][i]&15)|((got['jrprom.9f'][i]&15)<<4);
+  return {missing:[],rom,tiles:got['jrp2c.bin'],sprites:got['jrp2e.bin'],pal,lut:got['jrprom.9p'],wave:got['jrprom.7p']};
+}
+function JrMachine(set){
+  const rom=set.rom,ram=new Uint8Array(0x1000),spr2=new Uint8Array(16),snd=new Uint8Array(32);
+  let irqEnable=0,soundEnable=0,vector=0,flip=0;
+  let palBank=0,ctBank=0,bgPri=0,charBank=0,sprBank=0,scroll=0;
+  const inp={in0:0xFF,in1:0xFF,dsw:0xC9};
+  let z;
+  const bus={
+    read(a){
+      if(a<0x4000||(a>=0x8000&&a<0xE000))return rom[a];
+      if(a>=0x4000&&a<0x5000)return ram[a-0x4000];
+      if(a>=0x5000&&a<0x5100){const o=a&0xFF;if(o<0x40)return inp.in0;if(o<0x80)return inp.in1|0x80;if(o<0xC0)return inp.dsw;}
+      return 0xFF;},
+    write(a,v){
+      if(a>=0x4000&&a<0x5000){ram[a-0x4000]=v;return;}
+      if(a<0x5000||a>=0x5100)return;
+      const o=a&0xFF;
+      if(o<0x08){const b=v&1;if(o===0){irqEnable=b;if(!b)z.setIrq(false);}else if(o===1)soundEnable=b;else if(o===3)flip=b;}
+      else if(o>=0x40&&o<0x60)snd[o-0x40]=v&15;
+      else if(o>=0x60&&o<0x70)spr2[o-0x60]=v;
+      else if(o>=0x70&&o<0x78){const b=v&1;switch(o&7){case 0:palBank=b;break;case 1:ctBank=b;break;case 3:bgPri=b;break;case 4:charBank=b;break;case 5:sprBank=b;break;}}
+      else if(o===0x80)scroll=v;},
+    in(){return 0xFF;},
+    out(p,v){if((p&0xFF)===0){vector=v;z.setVector(v);}},
+    irqAck(){z.setIrq(false);}
+  };
+  z=Z80(bus);z.reset();
+  // colours: 32 palette entries; pens 0-255 use palette 0-15, pens 256-511 use 16-31 (the palette bank)
+  const pal=new Uint32Array(32);
+  for(let i=0;i<32;i++){const c=set.pal[i];
+    const r=((c>>0)&1)*0x21+((c>>1)&1)*0x47+((c>>2)&1)*0x97,g=((c>>3)&1)*0x21+((c>>4)&1)*0x47+((c>>5)&1)*0x97,b=((c>>6)&1)*0x51+((c>>7)&1)*0xAE;
+    pal[i]=0xFF000000|(b<<16)|(g<<8)|r;}
+  const penIdx=new Uint8Array(512),penCol=new Uint32Array(512);
+  for(let i=0;i<256;i++){const e=set.lut[i]&15;penIdx[i]=e;penIdx[i+256]=e;penCol[i]=pal[e];penCol[i+256]=pal[16|e];}
+  // graphics: 512 tiles (2 banks of 256), 128 sprites (2 banks of 64), same layouts as Pac-Man
+  const tpix=new Uint8Array(512*64),spix=new Uint8Array(128*256);
+  for(let t=0;t<512;t++)for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+    const byte=set.tiles[t*16+(x<4?8+y:y)],xx=x&3;tpix[t*64+y*8+x]=(((byte>>(7-xx))&1)<<1)|((byte>>(3-xx))&1);}
+  const XB=[8,8,8,8,16,16,16,16,24,24,24,24,0,0,0,0];
+  for(let s=0;s<128;s++)for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+    const byte=set.sprites[s*64+XB[x]+(y<8?y:24+y)],xx=x&3;spix[s*256+y*16+x]=(((byte>>(7-xx))&1)<<1)|((byte>>(3-xx))&1);}
+  // playfield map (MAME jrpacman_scan_rows): 36 columns x 54 rows
+  function tileIndex(col,row){row+=2;col-=2;if(col&0x20){if(row&0x20)return 0x77f;return row+(((col&3)|0x38)<<5);}return col+(row<<5);}
+  const tmap=new Uint16Array(36*54);for(let c=0;c<36;c++)for(let r=0;r<54;r++)tmap[r*36+c]=tileIndex(c,r);
+  const W=288,Hh=224,fb=new Uint32Array(W*Hh),PFH=54*8;
+  function drawBg(transparent){
+    for(let c=0;c<36;c++){const sc=(c>=2&&c<34)?scroll:0;
+      for(let y=0;y<Hh;y++){const ty=(y+sc)%PFH,ti=tmap[(ty>>3)*36+c];
+        const ci=ti<1792?(ti&0x1f):ti+0x80;
+        const code=ram[ti]|(charBank<<8),attr=(ram[ci]&0x1f)|(ctBank<<5)|(palBank<<6);
+        const pb=attr*4,tb=code*64+(ty&7)*8;let fp=y*W+c*8;
+        for(let x=0;x<8;x++,fp++){const p=tpix[tb+x];if(transparent&&!p)continue;fb[fp]=penCol[pb+p];}}}}
+  function drawSprite(code,color,fx,fy,sx,sy){
+    const base=code*256,cb=color*4;
+    for(let y=0;y<16;y++){const py=sy+y;if(py<0||py>=Hh)continue;const srcY=fy?15-y:y;
+      for(let x=0;x<16;x++){const px=sx+x;if(px<16||px>=272)continue;
+        const p=spix[base+srcY*16+(fx?15-x:x)],pen=(cb+p)&511;if(penIdx[pen]===0)continue;fb[py*W+px]=penCol[pen];}}}
+  function render(){
+    if(bgPri)fb.fill(0xFF000000);else drawBg(false);
+    for(let offs=14;offs>=0;offs-=2){
+      const a=ram[0xFF0+offs],col=ram[0xFF1+offs];const sx=272-spr2[offs+1],sy=spr2[offs]-31+(offs<=4?1:0),fx=a&1,fy=a&2;
+      const code=(a>>2)|(sprBank<<6),color=(col&0x1f)|(ctBank<<5)|(palBank<<6);
+      drawSprite(code,color,fx,fy,sx,sy);if(offs>4)drawSprite(code,color,fx,fy,sx-256,sy);}
+    if(bgPri)drawBg(true);
+  }
+  const CPF=Math.round(3072000/60.606);
+  function frame(noRender){let c=0;while(c<CPF)c+=z.step();if(!noRender)render();if(irqEnable)z.setIrq(true);}
+  function save(){return {z:z.getState(),ram:ram.slice(),spr2:spr2.slice(),snd:snd.slice(),ie:irqEnable,se:soundEnable,v:vector,b:[palBank,ctBank,bgPri,charBank,sprBank,scroll],in0:inp.in0,in1:inp.in1,dsw:inp.dsw};}
+  function load(s){z.setState(s.z);ram.set(s.ram);spr2.set(s.spr2);snd.set(s.snd);irqEnable=s.ie;soundEnable=s.se;vector=s.v;[palBank,ctBank,bgPri,charBank,sprBank,scroll]=s.b;inp.in0=s.in0;inp.in1=s.in1;inp.dsw=s.dsw;}
+  return {jr:true,dbg:{},cpu:z,frame,render,save,load,fb,W,H:Hh,inp,snd,ram,rom,spr2,get soundOn(){return soundEnable;},get flip(){return 0;},get scroll(){return scroll;},
+    setFlipTune(){},patch(){},unpatch(){},audio(o){o.fill(0);},reset(){z.reset();irqEnable=0;soundEnable=0;}};
+}
+
+function makeMachine(set){return set&&set.game==='jrpacman'?JrMachine(set):PacMachine(set);}
+
 // ---------- ROM identification ----------
 const KNOWN_CRC={0xc1e6ab10:'cpu0',0x1a6fb2d4:'cpu1',0xbcdd1beb:'cpu2',0x817d94e3:'cpu3',0x0c944964:'tiles',0x958fedf9:'sprites',0x2fc650bd:'pal',0x3eb3a8e4:'lut',0xa9cc86bf:'wave'};
 const OTHER_SYS=[[/\.nes$/,'Nintendo NES'],[/\.(sfc|smc)$/,'Super Nintendo'],[/\.(gb|gbc)$/,'Game Boy'],[/\.gba$/,'Game Boy Advance'],[/\.a26$/,'Atari 2600'],[/\.(a52|a78|a5200|a7800)$/,'Atari 5200/7800'],[/\.(md|gen|smd)$/,'Sega Genesis'],[/\.(sms|gg)$/,'Sega Master System / Game Gear'],[/\.(z64|n64|v64)$/,'Nintendo 64'],[/\.(iso|cue|bin|chd)$/,'a disc-based console (or unknown)'],[/\.(pce)$/,'PC Engine'],[/\.(col)$/,'ColecoVision'],[/\.(int)$/,'Intellivision'],[/\.(exe|com|dsk|tap|tzx|d64|t64|prg|crt)$/,'a home computer / PC'],[/\.(lnx)$/,'Atari Lynx'],[/\.(nds)$/,'Nintendo DS']];
 function identify(pool){
+  {const j=jrIdentify(pool);if(!j.missing.length)return Object.assign(j,{game:'jrpacman',other:[],mspac:false,ms:null});}   // Jr. Pac-Man: found by its ROMs' checksums
   const r={ms:{},boot:[],cpu:[null,null,null,null],cpuHalf:new Array(8).fill(null),cpuFull:null,tiles:null,sprites:null,chg:[null,null,null,null],pal:null,lut:null,wave:null,mspac:false,other:[]};
   for(const f of pool){
     if(!f.data)continue;
@@ -1413,11 +1520,11 @@ function present(){
   ctx.putImageData(img,0,0);}
 let romSet=null,pool=[],mach=null,uiPaused=false,muted=false,actx=null;
 let gameId='pacman';
-const GAMES={pacman:{name:'PAC-MAN',color:'#ffe000'},mspacman:{name:'MS. PAC-MAN',color:'#ff5fa8'}};
+const GAMES={pacman:{name:'PAC-MAN',color:'#ffe000'},mspacman:{name:'MS. PAC-MAN',color:'#ff5fa8'},jrpacman:{name:'JR. PAC-MAN',color:'#ffd23c'}};
 // the AI, god mode and level skipping know Pac-Man's own code and maze, so they only show for Pac-Man
 function applyGameUI(){const pac=gameId==='pacman';
   for(const id of ['sGod','skipBtn'])if($(id))$(id).style.display=pac?'':'none';
-  document.documentElement.classList.toggle('ms',gameId==='mspacman');}
+  document.documentElement.classList.toggle('ms',gameId==='mspacman');document.documentElement.classList.toggle('jr',gameId==='jrpacman');}
 let dir=null,coinFrames=0,s1Frames=0,s2Frames=0,s1Held=false,s2Held=false;
 
 // ---------- overlay / messages ----------
@@ -1432,10 +1539,18 @@ function expand(name,buf,list,depth){
   const u=new Uint8Array(buf);
   if(/\.zip$/i.test(name)||(u[0]===0x50&&u[1]===0x4B)){
     let fs;try{fs=unzip(buf);}catch(e){list.push({name,error:e.message});return;}
-    for(const f of fs){if(f.data&&depth<3&&/\.zip$/i.test(f.name))expand(f.name,f.data.buffer.slice(f.data.byteOffset,f.data.byteOffset+f.data.length),list,depth+1);else list.push(f);}
+    for(const f of fs){if(f.data&&depth<3&&/\.zip$/i.test(f.name))expand(f.name,f.data.buffer.slice(f.data.byteOffset,f.data.byteOffset+f.data.length),list,depth+1);else{f.src=name;list.push(f);}}
   }else list.push({name,data:u});
 }
-async function loadFiles(fileList){for(const f of fileList)expand(f.name,await f.arrayBuffer(),pool,0);tryStart();}
+async function loadFiles(fileList){for(const f of fileList)expand(f.name,await f.arrayBuffer(),pool,0);if(await sortCollection())return;tryStart();}
+// A collection zip (zips inside a zip): each inner zip that is a game we support is saved as that game,
+// then the picker opens. Only those games' own files are kept.
+async function sortCollection(){
+  const by={};for(const f of pool)if(f.data&&f.src)(by[f.src]=by[f.src]||[]).push(f);
+  const found={};for(const k in by){const s=identify(by[k]);if(!s.missing.length){const g=s.game||'pacman';if(GAMES[g]&&!found[g])found[g]=by[k];}}
+  const ids=Object.keys(found);if(ids.length<2)return false;
+  for(const g of ids)await saveRoms(found[g].filter(f=>f.data.length<=65536),g);
+  await refreshGames();showPicker();return true;}
 function tryStart(){
   const set=identify(pool);
   if(set.missing.length){
@@ -1451,9 +1566,9 @@ function tryStart(){
   if(AI.on)aiSetOn(false);
   romSet=set;sndWave=null;AIstop('new ROMs');gameId=set.game||'pacman';gameScoreKeys(gameId);applyGameUI();aiLoadLib();
   try{localStorage.setItem('pacemu-last-game',gameId);}catch(e){}
-  try{mach=PacMachine(set);}catch(e){show('<span class="bad">ERROR: '+esc(e.message)+'</span>');return;}
+  try{mach=makeMachine(set);}catch(e){show('<span class="bad">ERROR: '+esc(e.message)+'</span>');return;}
   $('overlay').classList.add('hidden');
-  saveRoms(pool.filter(f=>f.data&&f.data.length<=65536),gameId);refreshGames();
+  {const own=pool.filter(f=>f.data&&f.data.length<=65536&&(!f.src||identify(pool.filter(x=>x.src===f.src)).game===set.game||!pool.some(x=>x.src&&x.src!==f.src)));saveRoms(own.length?own:pool.filter(f=>f.data&&f.data.length<=65536),gameId);}refreshGames();
   initAudio();
 }
 $('file').onchange=e=>{if(e.target.files.length){pool=[];loadFiles(e.target.files);}e.target.value='';};
@@ -1514,7 +1629,7 @@ const gameRunning=()=>!!(mach&&mach.ram[0xE00]===3&&!uiPaused);
 const isGameBtn=t=>t&&t.closest&&GAME_BTNS.some(id=>t.closest('#'+id));
 // holds that are waiting to fire; any swipe movement cancels them
 const holdCancels=new Set();function cancelHolds(){for(const f of holdCancels)f();holdCancels.clear();}
-function isUI(t){if(scr&&!(t&&t.closest&&(t.closest('button')||t.closest('#settings')||t.closest('#aiPanel'))))return false;   /* arcade screen up: touches go to it */
+function isUI(t){if(t&&t.closest&&t.closest('#pkScreen'))return true;if(scr&&!(t&&t.closest&&(t.closest('button')||t.closest('#settings')||t.closest('#aiPanel'))))return false;   /* arcade screen up: touches go to it */
   if(gameRunning()&&isGameBtn(t))return false;return t&&t.closest&&(t.closest('button')||t.closest('#takeBtn')||t.closest('#aiPanel')||t.closest('#lvlModal')||t.closest('#infoPanel')||t.closest('#settings')||t.closest('#crtPanel')||t.closest('#overlay:not(.hidden)'));}
 let sw=null;const DEAD=10;let neOpen=false,neSwiped=false,scr=null;
 document.addEventListener('pointerup',e=>{if(scr&&!neSwiped&&!isUI(e.target))scrTap();});
@@ -1874,7 +1989,7 @@ addEventListener('resize',()=>{crtPat=null;});
 crtRefresh();
 crtPowerOn();
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=84;
+const APP_VERSION=85;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -2630,7 +2745,7 @@ function hsPutBack(){if(mach&&hsRead()!==hsSaved)hsWrite(hsSaved);}   // undo a 
 const hsRead=()=>{const r=mach.ram,b=x=>(x>>4)*10+(x&15);return b(r[0xE8A])*10000+b(r[0xE89])*100+b(r[0xE88]);};
 function hsFrame(){
   if(!mach)return;
-  if(AI.phase==='tape'||AI.msRun){hsMach=mach;mach.__hsDone=true;return;}   // the demo's RAM must match the recording exactly
+  if(AI.phase==='tape'||AI.msRun||mach.jr){hsMach=mach;mach.__hsDone=true;return;}   // (Jr. Pac-Man: no saved high scores yet)   // the demo's RAM must match the recording exactly
   const r=mach.ram;
   if(hsMach!==mach){hsMach=mach;mach.__hsDone=false;}
   // restore once the power-on test is over and "HIGH SCORE" is on screen
@@ -2801,9 +2916,11 @@ async function renderPicker(){const L=$('pkList');L.innerHTML='';
   const ids=Object.keys(savedGames),pics={};for(const g of ids)pics[g]=await idbGet('img:'+g);
   const clean=!pkFull&&ids.length>1&&ids.every(g=>pics[g]);$('picker').classList.toggle('clean',clean);
   document.documentElement.classList.toggle('pkclean',clean);if(!clean)$('picker').style.clipPath='';
-  if(clean){const S=$('pkScreen');S.innerHTML='<div class="pk-ttl">SELECT GAME</div>';
-    for(const g of ids){const d=document.createElement('div');d.className='pk-pic';d.style.backgroundImage='url('+pics[g]+')';d.setAttribute('role','button');d.setAttribute('aria-label',GAMES[g].name);
-      d.onclick=()=>{d.classList.add('chosen');setTimeout(()=>{hidePicker();pool=savedGames[g];initAudio();tryStart();},160);};S.appendChild(d);}
+  if(clean){const S=$('pkScreen');S.innerHTML='<div class="pk-ttl">SELECT GAME</div><div class="pk-vp"><div class="pk-track"></div><div class="pk-more up">▲</div><div class="pk-more dn">▼</div></div>';
+    const T=S.querySelector('.pk-track');
+    for(const g of ids){const slot=document.createElement('div');slot.className='pk-slot';const d=document.createElement('div');d.className='pk-pic';d.style.backgroundImage='url('+pics[g]+')';
+      d.setAttribute('role','button');d.setAttribute('aria-label',GAMES[g].name);d.dataset.g=g;slot.appendChild(d);T.appendChild(slot);}
+    pkScrollSetup(S.querySelector('.pk-vp'),T,ids.length);
     const e=document.createElement('div');e.className='pk-edit';e.textContent='EDIT';e.onclick=ev=>{ev.stopPropagation();pkFull=true;renderPicker();};S.appendChild(e);
     pkHole='';pkLoop();return;}
   for(const g of Object.keys(savedGames)){const G=GAMES[g];
@@ -2818,6 +2935,21 @@ async function renderPicker(){const L=$('pkList');L.innerHTML='';
     if(pic){const b2=document.createElement('button');b2.className='set-btn';b2.textContent='REMOVE PICTURE';b2.onclick=async e=>{e.stopPropagation();await idbPut('img:'+g,null);renderPicker();};row.appendChild(b2);}
     wrap.appendChild(card);wrap.appendChild(row);L.appendChild(wrap);}
   if(!Object.keys(savedGames).length)L.innerHTML='<div class="set-note">NO GAMES LOADED YET</div>';}
+// the list scrolls by whole games; a drag moves it with your finger, and it settles on the nearest pair
+function pkScrollSetup(vp,T,n){let pos=0,drag=null;const maxPos=Math.max(0,n-2);
+  const slotH=()=>vp.clientHeight/2;
+  const set=(px,anim)=>{const h=slotH()+'px';for(const sl of T.children)if(sl.style.height!==h)sl.style.height=h;T.style.transition=anim?'transform .28s cubic-bezier(.2,.8,.3,1)':'none';T.style.transform=`translateY(${-px}px)`;
+    vp.querySelector('.up').style.opacity=pos>0?'1':'0';vp.querySelector('.dn').style.opacity=pos<maxPos?'1':'0';};
+  set(0,false);requestAnimationFrame(()=>set(pos*slotH(),false));
+  vp.onpointerdown=e=>{drag={y:e.clientY,start:pos*slotH(),moved:false,t:performance.now()};vp.setPointerCapture(e.pointerId);};
+  vp.onpointermove=e=>{if(!drag)return;const dy=e.clientY-drag.y;if(Math.abs(dy)>8)drag.moved=true;if(!drag.moved)return;
+    const lim=maxPos*slotH();let px=drag.start-dy;if(px<0)px*=0.35;if(px>lim)px=lim+(px-lim)*0.35;set(px,false);};
+  vp.onpointerup=e=>{if(!drag)return;const d=drag;drag=null;
+    if(!d.moved){const el=document.elementFromPoint(e.clientX,e.clientY),pic=el&&el.closest&&el.closest('.pk-pic');   // a tap picks that game
+      if(pic){const g=pic.dataset.g;pic.classList.add('chosen');setTimeout(()=>{hidePicker();pool=savedGames[g];initAudio();tryStart();},160);}return;}
+    const dy=e.clientY-d.y,fast=Math.abs(dy)/(performance.now()-d.t)>0.5;
+    let np=Math.round((d.start-dy)/slotH());if(fast)np=pos+(dy<0?1:-1);pos=Math.max(0,Math.min(maxPos,np));set(pos*slotH(),true);};
+  vp.onpointercancel=()=>{drag=null;set(pos*slotH(),true);};}
 function showPicker(){pkFull=false;$('picker').classList.add('show');uiPaused=true;renderPicker();}
 // clean screen: tapping the dimmed cabinet (not the screen) goes back to the game that's running
 $('picker').addEventListener('click',e=>{if($('picker').classList.contains('clean')&&e.target.id==='picker'&&mach)hidePicker();});
