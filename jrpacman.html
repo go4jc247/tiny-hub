@@ -1,0 +1,439 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Jr. Pac-Man</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#ddd;font:14px -apple-system,system-ui,sans-serif;touch-action:none;overflow:hidden}
+#wrap{display:flex;flex-direction:column;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) 10px 10px}
+canvas{width:min(96vw,calc((100dvh - 200px)*224/288));image-rendering:pixelated;background:#000}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+button{font:600 14px system-ui;padding:10px 14px;border-radius:10px;border:2px solid #2a4fc0;background:#0c1022;color:#dfe}
+button.on{background:#19e7e7;color:#000;border-color:#19e7e7}
+#msg{font-size:12px;color:#8aa;text-align:center;min-height:16px}
+</style></head><body><div id="wrap">
+<canvas id="c" width="224" height="288"></canvas>
+<div id="msg">Load your jrpacman.zip. Swipe on the screen or use the arrow keys to steer.</div>
+<div class="row"><button id="load">LOAD ROM</button><button id="coin">COIN</button><button id="p1">1P START</button></div>
+<div class="row"><button id="sClean" class="on">SOUND: ON</button><button id="sOff">MUTE</button></div>
+<input type="file" id="file" accept=".zip,application/zip" multiple style="display:none">
+</div>
+<script>
+// Compact Z80 CPU core
+function Z80(bus){
+  const CF=1,NF=2,PF=4,XF=8,HF=16,YF=32,ZF=64,SF=128;
+  const SZ=new Uint8Array(256),SZP=new Uint8Array(256);
+  for(let i=0;i<256;i++){
+    SZ[i]=(i&0x80)|(i?0:ZF)|(i&(XF|YF));
+    let p=i;p^=p>>4;p^=p>>2;p^=p>>1;
+    SZP[i]=SZ[i]|((p&1)?0:PF);
+  }
+  const CYC=[
+    4,10,7,6,4,4,7,4,4,11,7,6,4,4,7,4, 8,10,7,6,4,4,7,4,12,11,7,6,4,4,7,4,
+    7,10,16,6,4,4,7,4,7,11,16,6,4,4,7,4, 7,10,13,6,11,11,10,4,7,11,13,6,4,4,7,4,
+    4,4,4,4,4,4,7,4,4,4,4,4,4,4,7,4, 4,4,4,4,4,4,7,4,4,4,4,4,4,4,7,4,
+    4,4,4,4,4,4,7,4,4,4,4,4,4,4,7,4, 7,7,7,7,7,7,4,7,4,4,4,4,4,4,7,4,
+    4,4,4,4,4,4,7,4,4,4,4,4,4,4,7,4, 4,4,4,4,4,4,7,4,4,4,4,4,4,4,7,4,
+    4,4,4,4,4,4,7,4,4,4,4,4,4,4,7,4, 4,4,4,4,4,4,7,4,4,4,4,4,4,4,7,4,
+    5,10,10,10,10,11,7,11,5,10,10,0,10,17,7,11, 5,10,10,11,10,11,7,11,5,4,10,11,10,0,7,11,
+    5,10,10,19,10,11,7,11,5,4,10,4,10,0,7,11, 5,10,10,4,10,11,7,11,5,6,10,4,10,0,7,11];
+  let A=0xFF,F=0xFF,B=0,C=0,D=0,E=0,H=0,L=0;
+  let A2=0,F2=0,B2=0,C2=0,D2=0,E2=0,H2=0,L2=0;
+  let IX=0xFFFF,IY=0xFFFF,SP=0xFFFF,PC=0,I=0,R=0;
+  let IFF1=0,IFF2=0,IM=0,halted=false,eiDelay=false,irqLine=false,irqVector=0xFF;
+  let xy=0,cyc=0;
+  const rd=bus.read,wr=bus.write;
+  function fetch(){const v=rd(PC);PC=(PC+1)&0xFFFF;return v;}
+  function fetchS(){const v=fetch();return v<128?v:v-256;}
+  function fetch16(){const l=fetch();return l|(fetch()<<8);}
+  function fetchOp(){R=(R&0x80)|((R+1)&0x7F);return fetch();}
+  function rd16(a){return rd(a)|(rd((a+1)&0xFFFF)<<8);}
+  function wr16(a,v){wr(a,v&255);wr((a+1)&0xFFFF,v>>8);}
+  function push(v){SP=(SP-1)&0xFFFF;wr(SP,v>>8);SP=(SP-1)&0xFFFF;wr(SP,v&255);}
+  function pop(){const v=rd(SP)|(rd((SP+1)&0xFFFF)<<8);SP=(SP+2)&0xFFFF;return v;}
+  const BC=()=>(B<<8)|C, DE=()=>(D<<8)|E, HLr=()=>(H<<8)|L;
+  function setBC(v){B=v>>8;C=v&255;} function setDE(v){D=v>>8;E=v&255;} function setHLr(v){H=v>>8;L=v&255;}
+  function getHL(){return xy===0?(H<<8)|L:xy===1?IX:IY;}
+  function setHL(v){if(xy===0){H=v>>8;L=v&255;}else if(xy===1)IX=v;else IY=v;}
+  function memAddr(){if(xy===0)return (H<<8)|L;cyc+=8;const d=fetchS();return ((xy===1?IX:IY)+d)&0xFFFF;}
+  function getR(i){switch(i){case 0:return B;case 1:return C;case 2:return D;case 3:return E;case 4:return H;case 5:return L;case 6:return rd(HLr());default:return A;}}
+  function setR(i,v){switch(i){case 0:B=v;break;case 1:C=v;break;case 2:D=v;break;case 3:E=v;break;case 4:H=v;break;case 5:L=v;break;case 6:wr(HLr(),v);break;default:A=v;}}
+  function getRx(i){if(xy&&(i===4||i===5)){const r=xy===1?IX:IY;return i===4?r>>8:r&255;}return getR(i);}
+  function setRx(i,v){if(xy&&(i===4||i===5)){let r=xy===1?IX:IY;r=i===4?(r&255)|(v<<8):(r&0xFF00)|v;if(xy===1)IX=r;else IY=r;return;}setR(i,v);}
+  function getSS(i){switch(i){case 0:return BC();case 1:return DE();case 2:return getHL();default:return SP;}}
+  function setSS(i,v){switch(i){case 0:setBC(v);break;case 1:setDE(v);break;case 2:setHL(v);break;default:SP=v;}}
+  function cond(n){switch(n){case 0:return !(F&ZF);case 1:return !!(F&ZF);case 2:return !(F&CF);case 3:return !!(F&CF);case 4:return !(F&PF);case 5:return !!(F&PF);case 6:return !(F&SF);default:return !!(F&SF);}}
+  function alu(op,v){let r,c;
+    switch(op){
+      case 0:case 1:c=op===1?(F&CF):0;r=A+v+c;F=SZ[r&255]|((A^v^r)&HF)|(((A^r)&(v^r)&0x80)>>5)|(r>>8);A=r&255;break;
+      case 2:case 3:c=op===3?(F&CF):0;r=A-v-c;F=SZ[r&255]|NF|((A^v^r)&HF)|(((A^v)&(A^r)&0x80)>>5)|((r>>8)&1);A=r&255;break;
+      case 4:A&=v;F=SZP[A]|HF;break;
+      case 5:A^=v;F=SZP[A];break;
+      case 6:A|=v;F=SZP[A];break;
+      default:r=A-v;F=(SZ[r&255]&~(XF|YF))|(v&(XF|YF))|NF|((A^v^r)&HF)|(((A^v)&(A^r)&0x80)>>5)|((r>>8)&1);
+    }}
+  function inc8(v){const r=(v+1)&255;F=(F&CF)|SZ[r]|(r===0x80?PF:0)|((r&15)===0?HF:0);return r;}
+  function dec8(v){const r=(v-1)&255;F=(F&CF)|NF|SZ[r]|(r===0x7F?PF:0)|((v&15)===0?HF:0);return r;}
+  function add16(a,b){const r=a+b;F=(F&(SF|ZF|PF))|(((a^b^r)>>8)&HF)|((r>>16)&1)|((r>>8)&(XF|YF));return r&0xFFFF;}
+  function adc16(v){const a=getHL(),r=a+v+(F&CF);F=((r>>8)&(SF|XF|YF))|((r&0xFFFF)?0:ZF)|(((a^v^r)>>8)&HF)|(((a^~v)&(a^r)&0x8000)>>13)|((r>>16)&1);setHL(r&0xFFFF);}
+  function sbc16(v){const a=getHL(),r=a-v-(F&CF);F=((r>>8)&(SF|XF|YF))|((r&0xFFFF)?0:ZF)|NF|(((a^v^r)>>8)&HF)|(((a^v)&(a^r)&0x8000)>>13)|((r>>16)&1);setHL(r&0xFFFF);}
+  function rot(op,v){let r,c;
+    switch(op){
+      case 0:c=v>>7;r=((v<<1)|c)&255;break;
+      case 1:c=v&1;r=(v>>1)|(c<<7);break;
+      case 2:c=v>>7;r=((v<<1)|(F&CF))&255;break;
+      case 3:c=v&1;r=(v>>1)|((F&CF)<<7);break;
+      case 4:c=v>>7;r=(v<<1)&255;break;
+      case 5:c=v&1;r=(v>>1)|(v&0x80);break;
+      case 6:c=v>>7;r=((v<<1)|1)&255;break;
+      default:c=v&1;r=v>>1;
+    }F=SZP[r]|c;return r;}
+  function bitop(op,v){const x=op>>6,y=(op>>3)&7;
+    if(x===0)return rot(y,v);
+    if(x===1){F=(F&CF)|HF|(SZP[v&(1<<y)]&~(XF|YF))|(v&(XF|YF));return v;}
+    if(x===2)return v&~(1<<y);
+    return v|(1<<y);}
+  function execCB(){
+    if(xy){const d=fetchS();const op=fetch();const a=((xy===1?IX:IY)+d)&0xFFFF;const v=rd(a);const r=bitop(op,v);
+      if((op>>6)!==1){wr(a,r);const z=op&7;if(z!==6)setR(z,r);cyc+=19;}else cyc+=16;return;}
+    const op=fetchOp();const z=op&7;const v=getR(z);const r=bitop(op,v);
+    if((op>>6)!==1)setR(z,r);
+    cyc+=z===6?((op>>6)===1?12:15):8;}
+  function execED(){
+    const op=fetchOp();xy=0;cyc+=8;let v,t;
+    if(op>=0x40&&op<0x80){const y=(op>>3)&7,z=op&7,p=y>>1;
+      switch(z){
+        case 0:v=bus.in(BC());F=(F&CF)|SZP[v];if(y!==6)setR(y,v);cyc+=4;return;
+        case 1:bus.out(BC(),y===6?0:getR(y));cyc+=4;return;
+        case 2:if(y&1)adc16(getSS(p));else sbc16(getSS(p));cyc+=7;return;
+        case 3:t=fetch16();if(y&1)setSS(p,rd16(t));else wr16(t,getSS(p));cyc+=12;return;
+        case 4:v=A;A=0;alu(2,v);return;
+        case 5:IFF1=IFF2;PC=pop();cyc+=6;return;
+        case 6:IM=[0,0,1,2,0,0,1,2][y];return;
+        default:
+          switch(y){
+            case 0:I=A;cyc+=1;return; case 1:R=A;cyc+=1;return;
+            case 2:A=I;F=(F&CF)|SZ[A]|(IFF2?PF:0);cyc+=1;return;
+            case 3:A=R;F=(F&CF)|SZ[A]|(IFF2?PF:0);cyc+=1;return;
+            case 4:t=HLr();v=rd(t);wr(t,((A<<4)|(v>>4))&255);A=(A&0xF0)|(v&15);F=(F&CF)|SZP[A];cyc+=10;return;
+            case 5:t=HLr();v=rd(t);wr(t,((v<<4)|(A&15))&255);A=(A&0xF0)|(v>>4);F=(F&CF)|SZP[A];cyc+=10;return;
+            default:return;
+          }
+      }}
+    if(op>=0xA0&&op<0xC0&&(op&7)<4){
+      const dec=op&8,rep=op&16,z=op&3,inc=dec?0xFFFF:1;let bc;
+      cyc+=8;
+      if(z===0){v=rd(HLr());wr(DE(),v);setHLr((HLr()+inc)&0xFFFF);setDE((DE()+inc)&0xFFFF);bc=(BC()-1)&0xFFFF;setBC(bc);
+        const n=v+A;F=(F&(SF|ZF|CF))|(bc?PF:0)|(n&XF)|((n<<4)&YF);
+        if(rep&&bc){PC=(PC-2)&0xFFFF;cyc+=5;}}
+      else if(z===1){v=rd(HLr());const r=(A-v)&255;setHLr((HLr()+inc)&0xFFFF);bc=(BC()-1)&0xFFFF;setBC(bc);
+        F=(F&CF)|NF|(SZ[r]&~(XF|YF))|((A^v^r)&HF)|(bc?PF:0);const n=r-((F&HF)?1:0);F|=(n&XF)|((n<<4)&YF);
+        if(rep&&bc&&r){PC=(PC-2)&0xFFFF;cyc+=5;}}
+      else if(z===2){v=bus.in(BC());wr(HLr(),v);setHLr((HLr()+inc)&0xFFFF);B=(B-1)&255;F=SZ[B]|NF;
+        if(rep&&B){PC=(PC-2)&0xFFFF;cyc+=5;}}
+      else{v=rd(HLr());B=(B-1)&255;bus.out(BC(),v);setHLr((HLr()+inc)&0xFFFF);F=SZ[B]|NF;
+        if(rep&&B){PC=(PC-2)&0xFFFF;cyc+=5;}}
+    }}
+  function takeIrq(){
+    if(halted){halted=false;}
+    IFF1=IFF2=0;push(PC);R=(R&0x80)|((R+1)&0x7F);
+    if(IM===2){PC=rd16((I<<8)|(irqVector&0xFE));cyc+=19;}
+    else if(IM===1){PC=0x38;cyc+=13;}
+    else{PC=irqVector&0x38;cyc+=13;}
+    if(bus.irqAck)bus.irqAck();
+  }
+  function step(){
+    cyc=0;
+    if(irqLine&&IFF1&&!eiDelay){takeIrq();return cyc;}
+    eiDelay=false;
+    if(halted){R=(R&0x80)|((R+1)&0x7F);return 4;}
+    xy=0;let op=fetchOp();
+    while(op===0xDD||op===0xFD){xy=op===0xDD?1:2;cyc+=4;op=fetchOp();}
+    cyc+=CYC[op];
+    let t,v;
+    if(op>=0x40&&op<0x80){
+      if(op===0x76){halted=true;return cyc;}
+      const dst=(op>>3)&7,src=op&7;
+      if(src===6)setR(dst,rd(memAddr()));
+      else if(dst===6)wr(memAddr(),getR(src));
+      else setRx(dst,getRx(src));
+      return cyc;}
+    if(op>=0x80&&op<0xC0){const s=op&7;alu((op>>3)&7,s===6?rd(memAddr()):getRx(s));return cyc;}
+    switch(op){
+      case 0x00:break;
+      case 0x01:case 0x11:case 0x21:case 0x31:setSS(op>>4,fetch16());break;
+      case 0x02:wr(BC(),A);break;
+      case 0x12:wr(DE(),A);break;
+      case 0x03:case 0x13:case 0x23:case 0x33:setSS(op>>4,(getSS(op>>4)+1)&0xFFFF);break;
+      case 0x0B:case 0x1B:case 0x2B:case 0x3B:setSS(op>>4,(getSS(op>>4)-1)&0xFFFF);break;
+      case 0x09:case 0x19:case 0x29:case 0x39:setHL(add16(getHL(),getSS(op>>4)));break;
+      case 0x04:case 0x0C:case 0x14:case 0x1C:case 0x24:case 0x2C:case 0x3C:{const r=(op>>3)&7;setRx(r,inc8(getRx(r)));break;}
+      case 0x05:case 0x0D:case 0x15:case 0x1D:case 0x25:case 0x2D:case 0x3D:{const r=(op>>3)&7;setRx(r,dec8(getRx(r)));break;}
+      case 0x06:case 0x0E:case 0x16:case 0x1E:case 0x26:case 0x2E:case 0x3E:setRx((op>>3)&7,fetch());break;
+      case 0x34:t=memAddr();wr(t,inc8(rd(t)));break;
+      case 0x35:t=memAddr();wr(t,dec8(rd(t)));break;
+      case 0x36:t=memAddr();wr(t,fetch());break;
+      case 0x07:v=A>>7;A=((A<<1)|v)&255;F=(F&(SF|ZF|PF))|(A&(XF|YF))|v;break;
+      case 0x0F:v=A&1;A=(A>>1)|(v<<7);F=(F&(SF|ZF|PF))|(A&(XF|YF))|v;break;
+      case 0x17:v=A>>7;A=((A<<1)|(F&CF))&255;F=(F&(SF|ZF|PF))|(A&(XF|YF))|v;break;
+      case 0x1F:v=A&1;A=(A>>1)|((F&CF)<<7);F=(F&(SF|ZF|PF))|(A&(XF|YF))|v;break;
+      case 0x08:t=A;A=A2;A2=t;t=F;F=F2;F2=t;break;
+      case 0x0A:A=rd(BC());break;
+      case 0x1A:A=rd(DE());break;
+      case 0x10:t=fetchS();B=(B-1)&255;if(B){PC=(PC+t)&0xFFFF;cyc+=5;}break;
+      case 0x18:t=fetchS();PC=(PC+t)&0xFFFF;break;
+      case 0x20:case 0x28:case 0x30:case 0x38:t=fetchS();if(cond((op>>3)&3)){PC=(PC+t)&0xFFFF;cyc+=5;}break;
+      case 0x22:wr16(fetch16(),getHL());break;
+      case 0x2A:setHL(rd16(fetch16()));break;
+      case 0x32:wr(fetch16(),A);break;
+      case 0x3A:A=rd(fetch16());break;
+      case 0x27:{let a=A,c=F&CF,h=F&HF,n=F&NF,diff=0,nc=0,nh;
+        if(h||(a&15)>9)diff=6;
+        if(c||a>0x99){diff|=0x60;nc=CF;}
+        if(n){nh=(h&&(a&15)<6)?HF:0;A=(a-diff)&255;}else{nh=(a&15)>9?HF:0;A=(a+diff)&255;}
+        F=SZP[A]|nc|nh|n;break;}
+      case 0x2F:A^=255;F=(F&(SF|ZF|PF|CF))|HF|NF|(A&(XF|YF));break;
+      case 0x37:F=(F&(SF|ZF|PF))|CF|(A&(XF|YF));break;
+      case 0x3F:F=((F&(SF|ZF|PF|CF))|((F&CF)<<4)|(A&(XF|YF)))^CF;break;
+      case 0xC0:case 0xC8:case 0xD0:case 0xD8:case 0xE0:case 0xE8:case 0xF0:case 0xF8:if(cond((op>>3)&7)){PC=pop();cyc+=6;}break;
+      case 0xC1:setBC(pop());break; case 0xD1:setDE(pop());break; case 0xE1:setHL(pop());break;
+      case 0xF1:t=pop();A=t>>8;F=t&255;break;
+      case 0xC2:case 0xCA:case 0xD2:case 0xDA:case 0xE2:case 0xEA:case 0xF2:case 0xFA:t=fetch16();if(cond((op>>3)&7))PC=t;break;
+      case 0xC3:PC=fetch16();break;
+      case 0xC4:case 0xCC:case 0xD4:case 0xDC:case 0xE4:case 0xEC:case 0xF4:case 0xFC:t=fetch16();if(cond((op>>3)&7)){push(PC);PC=t;cyc+=7;}break;
+      case 0xC5:push(BC());break; case 0xD5:push(DE());break; case 0xE5:push(getHL());break; case 0xF5:push((A<<8)|F);break;
+      case 0xC6:case 0xCE:case 0xD6:case 0xDE:case 0xE6:case 0xEE:case 0xF6:case 0xFE:alu((op>>3)&7,fetch());break;
+      case 0xC7:case 0xCF:case 0xD7:case 0xDF:case 0xE7:case 0xEF:case 0xF7:case 0xFF:push(PC);PC=op&0x38;break;
+      case 0xC9:PC=pop();break;
+      case 0xCB:execCB();break;
+      case 0xCD:t=fetch16();push(PC);PC=t;break;
+      case 0xD3:t=fetch();bus.out(t|(A<<8),A);break;
+      case 0xDB:t=fetch();A=bus.in(t|(A<<8));break;
+      case 0xD9:t=B;B=B2;B2=t;t=C;C=C2;C2=t;t=D;D=D2;D2=t;t=E;E=E2;E2=t;t=H;H=H2;H2=t;t=L;L=L2;L2=t;break;
+      case 0xE3:t=rd16(SP);wr16(SP,getHL());setHL(t);break;
+      case 0xE9:PC=getHL();break;
+      case 0xEB:t=D;D=H;H=t;t=E;E=L;L=t;break;
+      case 0xED:execED();break;
+      case 0xF3:IFF1=IFF2=0;break;
+      case 0xF9:SP=getHL();break;
+      case 0xFB:IFF1=IFF2=1;eiDelay=true;break;
+    }
+    return cyc;
+  }
+  function reset(){PC=0;IFF1=IFF2=0;IM=0;halted=false;I=0;R=0;SP=0xFFFF;A=F=0xFF;irqLine=false;}
+  function getState(){return [A,F,B,C,D,E,H,L,A2,F2,B2,C2,D2,E2,H2,L2,IX,IY,SP,PC,I,R,IFF1,IFF2,IM,halted?1:0,eiDelay?1:0,irqLine?1:0,irqVector];}
+  function setState(s){[A,F,B,C,D,E,H,L,A2,F2,B2,C2,D2,E2,H2,L2,IX,IY,SP,PC,I,R,IFF1,IFF2,IM]=s;halted=!!s[25];eiDelay=!!s[26];irqLine=!!s[27];irqVector=s[28];}
+  return {step,reset,getState,setState,
+    setIrq(on,vec){irqLine=on;if(vec!==undefined)irqVector=vec;},
+    setVector(v){irqVector=v;},
+    get pc(){return PC;},set pc(v){PC=v;},
+    regs(){return {A,F,B,C,D,E,H,L,SP,PC};},
+    setRegs(o){if('C' in o)C=o.C;if('E' in o)E=o.E;if('D' in o)D=o.D;if('A' in o)A=o.A;}};
+}
+if(typeof module!=='undefined')module.exports=Z80;
+
+// ---------- ZIP / inflate ----------
+function inflateRaw(src, outSize){
+  let out=new Uint8Array(outSize||src.length*4+1024),op=0,ip=0,bb=0,bc=0;
+  function need(n){if(op+n>out.length){const o=new Uint8Array(Math.max(out.length*2,op+n));o.set(out);out=o;}}
+  function bits(n){while(bc<n){if(ip>=src.length)throw new Error('truncated');bb|=src[ip++]<<bc;bc+=8;}const v=bb&((1<<n)-1);bb>>>=n;bc-=n;return v;}
+  function build(len,n){const count=new Uint16Array(16),sym=new Uint16Array(n),offs=new Uint16Array(16);
+    for(let i=0;i<n;i++)count[len[i]]++;count[0]=0;for(let i=1;i<16;i++)offs[i]=offs[i-1]+count[i-1];
+    for(let i=0;i<n;i++)if(len[i])sym[offs[len[i]]++]=i;return {count,sym};}
+  function decode(h){let code=0,first=0,index=0;for(let l=1;l<16;l++){code|=bits(1);const c=h.count[l];if(code-c<first)return h.sym[index+(code-first)];index+=c;first+=c;first<<=1;code<<=1;}throw new Error('bad code');}
+  const LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],
+        LE=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0],
+        DB=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577],
+        DEx=[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+  let fixL=null,fixD=null,last=0;
+  do{last=bits(1);const type=bits(2);
+    if(type===0){bb=0;bc=0;const len=src[ip]|(src[ip+1]<<8);ip+=4;need(len);out.set(src.subarray(ip,ip+len),op);op+=len;ip+=len;continue;}
+    let lt,dt;
+    if(type===1){if(!fixL){const l=new Uint8Array(288);for(let i=0;i<288;i++)l[i]=i<144?8:i<256?9:i<280?7:8;fixL=build(l,288);const d=new Uint8Array(30).fill(5);fixD=build(d,30);}lt=fixL;dt=fixD;}
+    else if(type===2){const hl=bits(5)+257,hd=bits(5)+1,hc=bits(4)+4,ord=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+      const cl=new Uint8Array(19);for(let i=0;i<hc;i++)cl[ord[i]]=bits(3);const ch=build(cl,19);
+      const lens=new Uint8Array(hl+hd);let i=0;
+      while(i<hl+hd){const s=decode(ch);if(s<16)lens[i++]=s;else{let rep,v=0;if(s===16){v=lens[i-1];rep=3+bits(2);}else if(s===17)rep=3+bits(3);else rep=11+bits(7);while(rep--)lens[i++]=v;}}
+      lt=build(lens.subarray(0,hl),hl);dt=build(lens.subarray(hl),hd);}
+    else throw new Error('bad block');
+    for(;;){const s=decode(lt);if(s<256){need(1);out[op++]=s;}else if(s===256)break;else{const k=s-257;const len=LB[k]+bits(LE[k]);const dk=decode(dt);const dist=DB[dk]+bits(DEx[dk]);need(len);for(let j=0;j<len;j++){out[op]=out[op-dist];op++;}}}
+  }while(!last);
+  return out.subarray(0,op);
+}
+const CRCT=(()=>{const t=new Int32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c;}return t;})();
+function crc32(d){let c=-1;for(let i=0;i<d.length;i++)c=CRCT[(c^d[i])&255]^(c>>>8);return (c^-1)>>>0;}
+function unzip(buf){
+  const u=new Uint8Array(buf),dv=new DataView(buf),files=[];
+  let e=-1;for(let i=u.length-22;i>=Math.max(0,u.length-65558);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break;}}
+  if(e<0)throw new Error('Not a valid zip file');
+  let n=dv.getUint16(e+10,true),p=dv.getUint32(e+16,true);
+  for(let k=0;k<n;k++){
+    if(dv.getUint32(p,true)!==0x02014b50)break;
+    const method=dv.getUint16(p+10,true),csz=dv.getUint32(p+20,true),usz=dv.getUint32(p+24,true),
+      nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+    const name=new TextDecoder().decode(u.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;
+    if(name.endsWith('/'))continue;
+    const ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);const raw=u.subarray(ds,ds+csz);
+    let data;try{if(method===0)data=raw.slice();else if(method===8)data=inflateRaw(raw,usz).slice();else{files.push({name,error:'unsupported compression ('+method+')'});continue;}}
+    catch(err){files.push({name,error:String(err.message||err)});continue;}
+    files.push({name,data});
+  }
+  return files;
+}
+
+
+const JR_TABLE=[[193,0],[2,128],[4,0],[6,128],[3,0],[2,128],[9,0],[4,128],[39272,0],[1,128],[2,0],[1,128],[9,0],[2,128],[9,0],[1,128],[175,0],[14,4],[2,0],[4,4],[30,0],[1,128],[2,0],[1,128],[2,0],[2,128],[9,0],[2,128],[9,0],[2,128],[131,0],[1,4],[1,1],[1,0],[2,5],[1,0],[3,4],[3,1],[2,0],[1,4],[3,1],[3,0],[3,4],[1,1],[46,0],[120,1],[1,4],[1,5],[1,0],[1,1],[1,4],[2,0],[1,1],[1,4],[2,0],[1,1],[1,4],[2,0],[1,1],[1,4],[1,5],[1,0],[1,1],[1,4],[2,0],[1,1],[1,4],[2,0],[1,1],[1,4],[1,5],[1,0],[432,1],[1,0],[2,1],[173,0],[49,1],[92,0],[5,1],[24654,0]];
+// ---------- Jr. Pac-Man (Bally Midway, 1983) ----------
+// Same board family as Pac-Man (Z80 at 3.072 MHz, 60.6 Hz, Namco 3-voice sound), with:
+//  - 40K of program ROM (0000-3FFF, 8000-DFFF), scrambled by PALs; undone with MAME's XOR table
+//  - a playfield 54 tiles tall in the board's own orientation (the maze is wider than the screen on
+//    the cabinet's turned monitor), scrolled per column; the 4 edge columns (score lines) don't scroll
+//  - two tile banks, two sprite banks, a palette bank, a colour-table bank and a
+//    "background in front of sprites" switch
+// Everything here follows MAME's jrpacman.cpp / pacman_v.cpp.
+const JR_FILES={'jrp8d.bin':0x0000,'jrp8e.bin':0x2000,'jrp8h.bin':0x8000,'jrp8j.bin':0xa000,'jrp8k.bin':0xc000};
+const JR_CRC={0xe3fa972e:'jrp8d.bin',0xec889e94:'jrp8e.bin',0x35f1fc6e:'jrp8h.bin',0x9737099e:'jrp8j.bin',0x5252dd97:'jrp8k.bin',
+  0x0527ff9b:'jrp2c.bin',0x73477193:'jrp2e.bin',0x029d35c4:'jrprom.9e',0xeee34a79:'jrprom.9f',0x9f6ea9d8:'jrprom.9p',0xa9cc86bf:'jrprom.7p'};
+function jrIdentify(pool){
+  const got={};
+  for(const f of pool){if(!f.data)continue;const name=JR_CRC[crc32(f.data)];if(name)got[name]=f.data;}
+  const need=['jrp8d.bin','jrp8e.bin','jrp8h.bin','jrp8j.bin','jrp8k.bin','jrp2c.bin','jrp2e.bin','jrprom.9e','jrprom.9f','jrprom.9p','jrprom.7p'];
+  const missing=need.filter(n=>!got[n]);
+  if(missing.length)return {missing};
+  const rom=new Uint8Array(0x10000);
+  for(const n in JR_FILES)rom.set(got[n],JR_FILES[n]);
+  let A=0;for(const [c,v] of JR_TABLE)for(let j=0;j<c;j++)rom[A++]^=v;       // undo the PAL scrambling
+  const pal=new Uint8Array(32);for(let i=0;i<32;i++)pal[i]=(got['jrprom.9e'][i]&15)|((got['jrprom.9f'][i]&15)<<4);
+  return {missing:[],rom,tiles:got['jrp2c.bin'],sprites:got['jrp2e.bin'],pal,lut:got['jrprom.9p'],wave:got['jrprom.7p']};
+}
+function JrMachine(set){
+  const rom=set.rom,ram=new Uint8Array(0x1000),spr2=new Uint8Array(16),snd=new Uint8Array(32);
+  let irqEnable=0,soundEnable=0,vector=0,flip=0;
+  let palBank=0,ctBank=0,bgPri=0,charBank=0,sprBank=0,scroll=0;
+  const inp={in0:0xFF,in1:0xFF,dsw:0xC9};
+  let z;
+  const bus={
+    read(a){
+      if(a<0x4000||(a>=0x8000&&a<0xE000))return rom[a];
+      if(a>=0x4000&&a<0x5000)return ram[a-0x4000];
+      if(a>=0x5000&&a<0x5100){const o=a&0xFF;if(o<0x40)return inp.in0;if(o<0x80)return inp.in1;if(o<0xC0)return inp.dsw;}
+      return 0xFF;},
+    write(a,v){
+      if(a>=0x4000&&a<0x5000){ram[a-0x4000]=v;return;}
+      if(a<0x5000||a>=0x5100)return;
+      const o=a&0xFF;
+      if(o<0x08){const b=v&1;if(o===0){irqEnable=b;if(!b)z.setIrq(false);}else if(o===1)soundEnable=b;else if(o===3)flip=b;}
+      else if(o>=0x40&&o<0x60)snd[o-0x40]=v&15;
+      else if(o>=0x60&&o<0x70)spr2[o-0x60]=v;
+      else if(o>=0x70&&o<0x78){const b=v&1;switch(o&7){case 0:palBank=b;break;case 1:ctBank=b;break;case 3:bgPri=b;break;case 4:charBank=b;break;case 5:sprBank=b;break;}}
+      else if(o===0x80)scroll=v;},
+    in(){return 0xFF;},
+    out(p,v){if((p&0xFF)===0){vector=v;z.setVector(v);}},
+    irqAck(){z.setIrq(false);}
+  };
+  z=Z80(bus);z.reset();
+  // colours: 32 palette entries; pens 0-255 use palette 0-15, pens 256-511 use 16-31 (the palette bank)
+  const pal=new Uint32Array(32);
+  for(let i=0;i<32;i++){const c=set.pal[i];
+    const r=((c>>0)&1)*0x21+((c>>1)&1)*0x47+((c>>2)&1)*0x97,g=((c>>3)&1)*0x21+((c>>4)&1)*0x47+((c>>5)&1)*0x97,b=((c>>6)&1)*0x51+((c>>7)&1)*0xAE;
+    pal[i]=0xFF000000|(b<<16)|(g<<8)|r;}
+  const penIdx=new Uint8Array(512),penCol=new Uint32Array(512);
+  for(let i=0;i<256;i++){const e=set.lut[i]&15;penIdx[i]=e;penIdx[i+256]=e;penCol[i]=pal[e];penCol[i+256]=pal[16|e];}
+  // graphics: 512 tiles (2 banks of 256), 128 sprites (2 banks of 64), same layouts as Pac-Man
+  const tpix=new Uint8Array(512*64),spix=new Uint8Array(128*256);
+  for(let t=0;t<512;t++)for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+    const byte=set.tiles[t*16+(x<4?8+y:y)],xx=x&3;tpix[t*64+y*8+x]=(((byte>>(7-xx))&1)<<1)|((byte>>(3-xx))&1);}
+  const XB=[8,8,8,8,16,16,16,16,24,24,24,24,0,0,0,0];
+  for(let s=0;s<128;s++)for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+    const byte=set.sprites[s*64+XB[x]+(y<8?y:24+y)],xx=x&3;spix[s*256+y*16+x]=(((byte>>(7-xx))&1)<<1)|((byte>>(3-xx))&1);}
+  // playfield map (MAME jrpacman_scan_rows): 36 columns x 54 rows
+  function tileIndex(col,row){row+=2;col-=2;if(col&0x20){if(row&0x20)return 0x77f;return row+(((col&3)|0x38)<<5);}return col+(row<<5);}
+  const tmap=new Uint16Array(36*54);for(let c=0;c<36;c++)for(let r=0;r<54;r++)tmap[r*36+c]=tileIndex(c,r);
+  const W=288,Hh=224,fb=new Uint32Array(W*Hh),PFH=54*8;
+  function drawBg(transparent){
+    for(let c=0;c<36;c++){const sc=(c>=2&&c<34)?scroll:0;
+      for(let y=0;y<Hh;y++){const ty=(y+sc)%PFH,ti=tmap[(ty>>3)*36+c];
+        const ci=ti<1792?(ti&0x1f):ti+0x80;
+        const code=ram[ti]|(charBank<<8),attr=(ram[ci]&0x1f)|(ctBank<<5)|(palBank<<6);
+        const pb=attr*4,tb=code*64+(ty&7)*8;let fp=y*W+c*8;
+        for(let x=0;x<8;x++,fp++){const p=tpix[tb+x];if(transparent&&!p)continue;fb[fp]=penCol[pb+p];}}}}
+  function drawSprite(code,color,fx,fy,sx,sy){
+    const base=code*256,cb=color*4;
+    for(let y=0;y<16;y++){const py=sy+y;if(py<0||py>=Hh)continue;const srcY=fy?15-y:y;
+      for(let x=0;x<16;x++){const px=sx+x;if(px<16||px>=272)continue;
+        const p=spix[base+srcY*16+(fx?15-x:x)],pen=(cb+p)&511;if(penIdx[pen]===0)continue;fb[py*W+px]=penCol[pen];}}}
+  function render(){
+    if(bgPri)fb.fill(0xFF000000);else drawBg(false);
+    for(let offs=14;offs>=0;offs-=2){
+      const a=ram[0xFF0+offs],col=ram[0xFF1+offs];const sx=272-spr2[offs+1],sy=spr2[offs]-31+(offs<=4?1:0),fx=a&1,fy=a&2;
+      const code=(a>>2)|(sprBank<<6),color=(col&0x1f)|(ctBank<<5)|(palBank<<6);
+      drawSprite(code,color,fx,fy,sx,sy);if(offs>4)drawSprite(code,color,fx,fy,sx-256,sy);}
+    if(bgPri)drawBg(true);
+  }
+  const CPF=Math.round(3072000/60.606);
+  function frame(noRender){let c=0;while(c<CPF)c+=z.step();if(!noRender)render();if(irqEnable)z.setIrq(true);}
+  return {cpu:z,frame,render,fb,W,H:Hh,inp,snd,ram,get soundOn(){return soundEnable;},get scroll(){return scroll;},reset(){z.reset();irqEnable=0;soundEnable=0;}};
+}
+
+(function(){
+const $=id=>document.getElementById(id),cv=$('c'),ctx=cv.getContext('2d'),img=ctx.createImageData(224,288),o32=new Uint32Array(img.data.buffer);
+let mach=null,actx=null,mode='clean';
+// ---- audio ----
+// ORIGINAL = the synth the app uses now. CLEAN = the same chip, but run at its real 96 kHz rate and
+// averaged down to the phone's rate (no aliasing), with a DC blocker (no pops) and a gentle low-pass
+// like the cabinet's amplifier.
+let wave=null;const acc=[0,0,0];let dcx=0,dcy=0,lp=0;
+// The game changes its sound registers once per video frame (60.6 times a second). The old player
+// only looked at them once per audio buffer (every 21-43 ms), so fast effects like the wakka sweep and
+// the volume fades were sampled at the wrong moments and came out garbled. Now every frame's register
+// values are queued and played back for exactly one frame's worth of samples, in order.
+const FPS=60.606,Q=[];let curS=null,curOn=0,left=0;
+function pushSnd(){Q.push([mach.snd.slice(),mach.soundOn]);if(Q.length>8)Q.splice(0,Q.length-3);}
+function clean(out,rate){
+  for(let i0=0;i0<out.length;){
+    if(left<=0){const n=Q.shift();if(n){curS=n[0];curOn=n[1];}left+=rate/FPS;if(Q.length>4)left-=rate/FPS/8;else if(Q.length===0)left+=rate/FPS/8;}
+    const cnt=Math.min(out.length-i0,Math.ceil(left));if(!curS){out.fill(0,i0,i0+cnt);}else synth(out,i0,cnt,rate,curS,curOn);i0+=cnt;left-=cnt;}}
+let fracG=0;
+function synth(out,i0,cnt,rate,S,on){const ratio=96000/rate;
+  const f=[S[0x10]|(S[0x11]<<4)|(S[0x12]<<8)|(S[0x13]<<12)|(S[0x14]<<16),(S[0x16]<<4)|(S[0x17]<<8)|(S[0x18]<<12)|(S[0x19]<<16),(S[0x1B]<<4)|(S[0x1C]<<8)|(S[0x1D]<<12)|(S[0x1E]<<16)];
+  const w=[(S[0x05]&7)*32,(S[0x0A]&7)*32,(S[0x0F]&7)*32],v=[S[0x15],S[0x1A],S[0x1F]];
+  let frac=fracG;const a=Math.exp(-2*Math.PI*7000/rate);
+  for(let i=i0;i<i0+cnt;i++){frac+=ratio;let n=Math.floor(frac);frac-=n;let sum=0;
+    for(let t=0;t<n;t++){let s=0;if(on)for(let k=0;k<3;k++){if(!v[k]||!f[k])continue;acc[k]=(acc[k]+f[k])&0xFFFFF;s+=wave[w[k]+(acc[k]>>>15)]*v[k];}sum+=s;}
+    const x=n?sum/n/360:0;const y=x-dcx+0.995*dcy;dcx=x;dcy=y;lp=y+(lp-y)*a;out[i]=lp;}fracG=frac;}
+function initAudio(){if(actx){actx.resume();return;}
+  const AC=window.AudioContext||window.webkitAudioContext;actx=new AC();
+  const node=actx.createScriptProcessor(2048,0,1);
+  node.onaudioprocess=e=>{const o=e.outputBuffer.getChannelData(0);if(!mach||mode==='off'){o.fill(0);return;}
+    clean(o,actx.sampleRate);};
+  node.connect(actx.destination);}
+function setMode(m){mode=m;for(const[id,k]of[['sClean','clean'],['sOff','off']])$(id).classList.toggle('on',k===m);initAudio();}
+$('sClean').onclick=()=>setMode('clean');$('sOff').onclick=()=>setMode('off');
+// ---- ROM loading (kept on the phone) ----
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('jrpacman',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=rej;});}
+async function saveF(list){try{const db=await idb();const t=db.transaction('f','readwrite');t.objectStore('f').put(list,'roms');}catch(e){}}
+async function loadF(){try{const db=await idb();return await new Promise(r=>{const q=db.transaction('f').objectStore('f').get('roms');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null);});}catch(e){return null;}}
+function expand(name,buf,list){const u=new Uint8Array(buf);if(u[0]===0x50&&u[1]===0x4B){for(const f of unzip(buf)){if(f.data&&/\.zip$/i.test(f.name))expand(f.name,f.data.buffer.slice(f.data.byteOffset,f.data.byteOffset+f.data.length),list);else if(f.data)list.push(f);}}else list.push({name,data:u});}
+function start(pool){const set=jrIdentify(pool);if(set.missing.length){$('msg').textContent='Not Jr. Pac-Man ROMs (missing '+set.missing.join(', ')+')';return false;}
+  mach=JrMachine(set);wave=new Int8Array(256);for(let i=0;i<256;i++)wave[i]=(set.wave[i]&15)-8;
+  $('msg').textContent='Jr. Pac-Man running. Tap COIN, then 1P START.';return true;}
+$('load').onclick=()=>{initAudio();$('file').click();};
+$('file').onchange=async e=>{const pool=[];for(const f of e.target.files)expand(f.name,await f.arrayBuffer(),pool);if(start(pool))saveF(pool.map(f=>({name:f.name,data:f.data})));};
+loadF().then(p=>{if(p&&p.length)start(p);});
+// ---- buttons + controls ----
+const pulse=(port,bit)=>{if(!mach)return;mach.inp[port]&=~bit;setTimeout(()=>{if(mach)mach.inp[port]|=bit;},120);};
+$('coin').onclick=()=>{initAudio();pulse('in0',0x20);};$('p1').onclick=()=>{initAudio();pulse('in1',0x20);};
+const BIT={up:1,left:2,right:4,down:8};let held=null;
+function setDir(d){held=d;}
+addEventListener('keydown',e=>{const k={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];if(k){setDir(k);e.preventDefault();}if(e.key==='5')pulse('in0',0x20);if(e.key==='1')pulse('in1',0x20);});
+let sx=0,sy=0,tracking=false;
+cv.addEventListener('pointerdown',e=>{initAudio();sx=e.clientX;sy=e.clientY;tracking=true;});
+addEventListener('pointermove',e=>{if(!tracking)return;const dx=e.clientX-sx,dy=e.clientY-sy;if(Math.hypot(dx,dy)<14)return;
+  setDir(Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'));sx=e.clientX;sy=e.clientY;});
+addEventListener('pointerup',()=>{tracking=false;});
+// ---- main loop: 60.61 frames per second ----
+let last=performance.now(),accT=0;
+function loop(now){requestAnimationFrame(loop);if(!mach)return;accT+=Math.min(100,now-last);last=now;
+  let n=0;while(accT>=1000/FPS&&n<4){mach.inp.in0=(mach.inp.in0|0x0F)&~(held?BIT[held]:0);mach.frame(false);pushSnd();accT-=1000/FPS;n++;}
+  if(n){const fb=mach.fb;for(let y=0;y<288;y++){const r=y*224;for(let x=0;x<224;x++)o32[r+x]=fb[(223-x)*288+y];}ctx.putImageData(img,0,0);}}
+requestAnimationFrame(loop);
+})();
+</script></body></html>
