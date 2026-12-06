@@ -355,7 +355,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 96</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 97</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1695,8 +1695,15 @@ function buzz(){if(!actx||muted)return;try{const t=actx.currentTime,o=actx.creat
 let coinQ=0,coinFlying=0,coinRolling=false,lastSS=0,pumpT=0;
 const SPIN_SS=810,COIN_GAP=430,COIN_MAXQ_MS=10000;
 function coinBusySet(){coinBusy=coinFlying>0||coinRolling||coinQ>0;}
-function coinPump(){if(coinQ<=0||coinRolling||pumpT)return;const now=performance.now(),at=Math.max(now,lastSS+COIN_GAP-SPIN_SS);
-  pumpT=setTimeout(()=>{pumpT=0;if(coinQ>0&&!coinRolling){coinQ--;coinLaunch(true);}coinPump();},at-now);}
+// In a burst each queued coin rolls in fast from the screen edge (QROLL ms), reaching the token spot just as
+// it's due to set off, and carries straight on toward the slot.
+const QROLL=220;
+function coinPump(){if(coinQ<=0||coinRolling||pumpT)return;const now=performance.now(),at=Math.max(now+QROLL,lastSS+COIN_GAP-SPIN_SS);
+  pumpT=setTimeout(()=>{coinQuickRoll(QROLL);pumpT=setTimeout(()=>{pumpT=0;if(coinQ>0&&!coinRolling){coinQ--;coinLaunch(true);}coinPump();},QROLL);},at-QROLL-now);}
+function coinQuickRoll(ms){const btn=$('coinBtn');btn.getAnimations().forEach(a=>a.cancel());btn.classList.remove('gone','hop');
+  const R=btn.getBoundingClientRect(),fromRight=!document.documentElement.classList.contains('land-r');
+  const dist=fromRight?innerWidth+8-R.left:-(R.right+8),turns=dist/(R.width/2)*180/Math.PI;
+  btn.animate([{translate:`${dist}px 0`,rotate:`${turns}deg`},{translate:'0 0',rotate:'0deg'}],{duration:ms,easing:'cubic-bezier(.2,.6,.4,1)'});}
 function coinDrop(){
   if(!mach)return;
   const hole=document.getElementById('cdHole');
@@ -2072,7 +2079,7 @@ addEventListener('resize',()=>{crtPat=null;});
 crtRefresh();
 crtPowerOn();
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=96;
+const APP_VERSION=97;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
