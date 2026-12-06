@@ -355,7 +355,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 90</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 91</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1895,7 +1895,7 @@ function curveInit(){if(glOK!==null)return glOK;glOK=false;try{
   gl.attachShader(pr,sh(gl.VERTEX_SHADER,'attribute vec2 p;varying vec2 v;void main(){v=p*0.5+0.5;v.y=1.0-v.y;gl_Position=vec4(p,0.0,1.0);}'));
   // bend: each side bows outward by k; outside the glass is black. "Sharp bilinear" keeps the pixels crisp.
   gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,`precision mediump float;varying vec2 v;uniform sampler2D t;uniform float k;uniform vec2 ts;uniform float sc;
-    void main(){vec2 c=v*2.0-1.0;c.x*=1.0+c.y*c.y*k;c.y*=1.0+c.x*c.x*k;vec2 uv=c*0.5+0.5;
+    void main(){vec2 c=(v*2.0-1.0)*(1.0+k*0.9);c.x*=1.0+c.y*c.y*k;c.y*=1.0+c.x*c.x*k;vec2 uv=c*0.5+0.5;
       if(uv.x<0.0||uv.x>1.0||uv.y<0.0||uv.y>1.0){gl_FragColor=vec4(0.0,0.0,0.0,1.0);return;}
       vec2 px=uv*ts,f=fract(px)-0.5,ip=floor(px)+0.5+clamp(f*sc,-0.5,0.5);
       float e=smoothstep(0.0,0.012,min(min(uv.x,1.0-uv.x),min(uv.y,1.0-uv.y)));
@@ -1917,7 +1917,7 @@ function curveDraw(){
 let vigKey='';
 function vigDraw(on){const key=on+'|'+CX.vig+'|'+(on&&CX.en.curve);if(key===vigKey)return;vigKey=key;const v=$('crtVig');v.style.display=on?'block':'none';
   if(on){const a=CX.vig*VIG_MAX;v.style.background=`radial-gradient(ellipse 78% 72% at 50% 50%,rgba(0,0,0,0) ${Math.max(18,52-a*14).toFixed(0)}%,rgba(0,0,0,${Math.min(.92,a*0.55).toFixed(2)}) 82%,rgba(0,0,0,${Math.min(1,a*1.25).toFixed(2)}) 100%)`;
-    v.style.borderRadius=CX.en.curve?'7%':'';v.style.boxShadow=CX.en.curve?`inset 0 0 0 2px #000,inset 0 0 18px 6px rgba(0,0,0,${Math.min(1,a*0.9).toFixed(2)})`:'';}}
+    v.style.borderRadius=CX.en.curve?'5%':'';v.style.boxShadow=CX.en.curve?`inset 0 0 0 1px #000,inset 0 0 10px 3px rgba(0,0,0,${Math.min(1,a*0.7).toFixed(2)})`:'';}}
 // DISTORTIONS: each can be on or off, with how often it happens (on average) and how strong it is
 const DK=['band','jit','flick','stat','roll'],DS={};for(const k of DK)DS[k]={next:0,t0:0,on:false};
 const DDUR={band:2600,jit:220,flick:200,stat:380,roll:520};
@@ -2040,7 +2040,7 @@ addEventListener('resize',()=>{crtPat=null;});
 crtRefresh();
 crtPowerOn();
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=90;
+const APP_VERSION=91;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -2880,7 +2880,7 @@ function drawArcadeScreen(){
   const keep=mach.save();const R=mach.ram;
   // the whole screen is redrawn, header and CREDIT line included, so nothing left over in screen memory can show through
   for(let r=0;r<36;r++)for(let c=0;c<28;c++){const o=tileOff(r,c);R[o]=0x40;R[0x400+o]=COL.white;}
-  arcHeader(R);
+  if(scr.kind!=='roster')arcHeader(R);                     // the roster is the whole screen: no 1UP / HIGH SCORE / 2UP lines over it
   mach.spr2.fill(0);for(let i=0;i<16;i++)R[0xFF0+i]=0;                                              // no sprites
   if(scr.kind==='entry'){drawEntry(R);entrySprites();}else drawRoster(R,2);
   mach.render();
