@@ -355,7 +355,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 95</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 96</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
@@ -1690,16 +1690,22 @@ function buzz(){if(!actx||muted)return;try{const t=actx.currentTime,o=actx.creat
 // Coins go in one at a time. The first gets its flair animation; any more tapped while one is on its way
 // queue up and follow with the standard animation, each starting only when the one ahead begins to slide
 // into the slot, so two coins never meet there. The new token rolls in after the last one.
-let coinQ=0,coinFlying=0,coinRolling=false;
+// Queued coins use the SPIN animation and are spaced by when each starts into the slot: COIN_GAP ms apart
+// (measured: the tightest spacing where two coins never touch, plus a hair). At most 10 s of coins queue up.
+let coinQ=0,coinFlying=0,coinRolling=false,lastSS=0,pumpT=0;
+const SPIN_SS=810,COIN_GAP=430,COIN_MAXQ_MS=10000;
 function coinBusySet(){coinBusy=coinFlying>0||coinRolling||coinQ>0;}
+function coinPump(){if(coinQ<=0||coinRolling||pumpT)return;const now=performance.now(),at=Math.max(now,lastSS+COIN_GAP-SPIN_SS);
+  pumpT=setTimeout(()=>{pumpT=0;if(coinQ>0&&!coinRolling){coinQ--;coinLaunch(true);}coinPump();},at-now);}
 function coinDrop(){
   if(!mach)return;
   const hole=document.getElementById('cdHole');
   if(document.documentElement.classList.contains('p2flip')||!hole||!hole.getBoundingClientRect().width){coinSndLoad();const e=coinSound(rndSnd());   // flipped or hidden: just count it
     setTimeout(insertCoin,e?Math.max(0,e+500-performance.now()):0);return;}
-  if(coinFlying||coinRolling){coinQ++;coinBusySet();return;}
+  if(coinFlying||coinRolling||coinQ){const now=performance.now(),end=Math.max(lastSS,now)+(coinQ+1)*COIN_GAP;   // the last queued coin would go in at about this time
+    if(end-now<=COIN_MAXQ_MS){coinQ++;coinBusySet();coinPump();}return;}
   coinLaunch(false);}
-function coinNext(){if(coinQ>0&&!coinRolling){coinQ--;coinLaunch(true);}}
+function coinNext(){coinPump();}
 function coinLaunch(standard){
   const btn=$('coinBtn'),hole=document.getElementById('cdHole');
   coinFlying++;coinBusySet();btn.getAnimations().forEach(a=>a.finish());const R=btn.getBoundingClientRect();btn.classList.add('gone');
@@ -1728,7 +1734,7 @@ function coinLaunch(standard){
   //   3 BOUNCE  bounces twice on the slot, the 2nd straight in  4 WOBBLE wobbles a little as it goes in
   //   5 SPARKLE a burst of glints as it disappears
   //   (6 STANDARD: a gentle lift, roll, tip, in - used for coins queued behind another)
-  let sty=5;if(!standard)try{sty=(+(localStorage.getItem('pacemu-coin-style')||0))%5;localStorage.setItem('pacemu-coin-style',String((sty+1)%5));}catch(e){sty=0;}
+  let sty=1;if(!standard)try{sty=(+(localStorage.getItem('pacemu-coin-style')||0))%5;localStorage.setItem('pacemu-coin-style',String((sty+1)%5));}catch(e){sty=0;}
   coinSndLoad();const snd=rndSnd();
   const HOLD=sty===2?360:0;                                                           // bounce happens on the slot before the tip
   const x0=R.left,y0=R.top,s0=R.width,x1=cx-S/2,t0=performance.now(),TR=760;
@@ -1739,9 +1745,9 @@ function coinLaunch(standard){
   const dist=Math.hypot(x1-x0,restY-S-y0),rollDeg=dist/((s0+S)/4)*180/Math.PI;
   const extra=Math.max(0,Math.round((rollDeg-90)/360)),ROT=dir*(90+360*extra);       // rolls about as far as it travels, ends a quarter-turn round
   const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,cl=v=>Math.min(1,Math.max(0,v));
-  let clinked=false,sndEnd=0;
+  let clinked=false,sndEnd=0;lastSS=t0+SS;
   (function frame(now){const t=now-t0;
-    if(!clinked&&t>=SS){clinked=true;sndEnd=coinSound(snd);coinNext();}               // its coin sound as it starts to disappear; the next queued coin sets off                      // its coin sound as it starts to disappear into the slot
+    if(!clinked&&t>=SS){clinked=true;sndEnd=coinSound(snd);}                          // its coin sound as it starts to disappear                      // its coin sound as it starts to disappear into the slot
     const kr=cl(t/TR),k=ease(kr),th=45*ease(cl((t-TS)/(TE-TS))),u=cl((t-SS)/(SE-SS)),e=sty===2?u*(0.85+0.15*u):u*u*(1.6-0.6*u);   // bounce: still falling as it enters
     const P=pose(th);let sz=(s0+(S-s0)*k)*(1-0.25*e);
     const hop=HOP*Math.sin(Math.PI*kr);                                               // up toward you and back down
@@ -2066,7 +2072,7 @@ addEventListener('resize',()=>{crtPat=null;});
 crtRefresh();
 crtPowerOn();
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=95;
+const APP_VERSION=96;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
