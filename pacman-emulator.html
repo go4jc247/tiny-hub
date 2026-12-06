@@ -355,11 +355,11 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 88</div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 89</div>
   <button class="set-btn set-close" id="sClose">CLOSE</button>
 </div></div>
 <div class="crt-panel" id="crtPanel">
-  <div class="crt-head"><span>CRT</span><button class="crt-on" id="crtOn">EFFECT: ON</button><button class="crt-done" id="crtDone">DONE</button></div>
+  <div class="crt-head"><span>CRT</span><button class="crt-on" id="crtExport" style="color:#8fb8ff;border-color:#2f6fd0">EXPORT</button><button class="crt-on" id="crtOn">EFFECT: ON</button><button class="crt-done" id="crtDone">DONE</button></div>
   <div class="crt-body" id="crtBody"></div>
 </div>
 <div class="info-panel" id="infoPanel">
@@ -2027,12 +2027,20 @@ function crtRefresh(){
 function crtOpen(){crtBuildPanel();crtRefresh();$('settings').classList.remove('show');$('crtPanel').classList.add('show');uiPaused=false;}   // game/demo keeps running so you can see the changes live
 $('sCrt').onclick=crtOpen;
 $('crtOn').onclick=()=>{crtOn=!crtOn;crtRefresh();crtSave();glowKey='';pkCrtKey='';vigKey='';applyCRT();};
+// EXPORT: all the CRT settings as one line of text on the clipboard (to send in and make them the default)
+$('crtExport').onclick=async()=>{crtSave();
+  const txt='PACEMU-CRT '+JSON.stringify({crt:JSON.parse(localStorage.getItem('pacemu-crt')||'null'),crt2:JSON.parse(localStorage.getItem('pacemu-crt2')||'null'),app:APP_VERSION});
+  let ok=false;try{await navigator.clipboard.writeText(txt);ok=true;}catch(e){}
+  if(!ok){const t=document.createElement('textarea');t.value=txt;t.setAttribute('readonly','');t.style.cssText='position:fixed;left:0;top:0;opacity:0';document.body.appendChild(t);t.select();t.setSelectionRange(0,txt.length);
+    try{ok=document.execCommand('copy');}catch(e){}t.remove();}
+  const b=$('crtExport');b.textContent=ok?'COPIED':'COPY FAILED';setTimeout(()=>b.textContent='EXPORT',1800);
+  if(!ok)prompt('Copy these CRT settings:',txt);};
 $('crtDone').onclick=()=>{PWLOOP=false;PWNEXT=0;$('crtPanel').classList.remove('show');crtSave();};
 addEventListener('resize',()=>{crtPat=null;});
 crtRefresh();
 crtPowerOn();
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=88;
+const APP_VERSION=89;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
