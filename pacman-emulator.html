@@ -355,7 +355,8 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sRoster">HIGH SCORES</button>
   <button class="set-btn cyan" id="sAI">AI MODE</button>
   <button class="set-btn cyan" data-go="sys">ROMS &amp; SYSTEM &gt;</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 102</div></div>
+  <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 103</div></div>
   <div class="set-page" data-page="av"><div class="set-title">SOUND &amp; DISPLAY</div>
   <button class="set-btn" id="sSound">SOUND: ON</button>
   <button class="set-btn cyan" id="sCrt">CRT: ON</button>
@@ -378,7 +379,6 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sCoinPack">LOAD COIN PACK</button>
   <button class="set-btn" id="sCoinDef" style="display:none">USE DEFAULT COIN</button>
   <button class="set-btn cyan" id="sReset">RESET GAME</button>
-  <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
   <button class="set-btn cyan" id="sInfo">DEVICE INFO</button>
   <button class="set-btn red" id="sClearHS">CLEAR HIGH SCORES</button>
   <button class="set-btn red" id="sForget">FORGET SAVED ROMS</button>
@@ -2235,7 +2235,7 @@ addEventListener('resize',()=>{crtPat=null;});
 crtRefresh();
 crtPowerOn();
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=102;
+const APP_VERSION=103;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
