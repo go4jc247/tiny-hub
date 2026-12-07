@@ -258,7 +258,7 @@ html.land-r .crt-panel{right:auto;left:calc(6px + env(safe-area-inset-left));top
 <body>
 <div id="topcap"></div>
 <div class="cabinet">
-  <div class="screen"><div class="screenwrap"><img id="twTok" alt="">
+  <div class="screen"><div class="screenwrap">
     <canvas id="game" width="224" height="288"></canvas><canvas id="crtGlowA" class="crtglow" width="224" height="288"></canvas><canvas id="crtGlowB" class="crtglow" width="224" height="288"></canvas><div class="pk-screen" id="pkScreen"></div><canvas id="crt"></canvas><div class="crtvig" id="crtVig"></div><div class="crtband" id="crtBand"></div><canvas class="crtstatic" id="crtStatic" width="75" height="96"></canvas><div class="crtpower" id="crtPower"></div><div class="ai-banner" id="aiBanner"></div>
     <div id="overlay">
       <div class="ov-title">PAC-MAN<br>ARCADE EMULATOR</div>
@@ -347,7 +347,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sAI">AI MODE</button>
   <button class="set-btn cyan" data-go="sys">ROMS &amp; SYSTEM &gt;</button>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 104</div></div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 105</div></div>
   <div class="set-page" data-page="av"><div class="set-title">SOUND &amp; DISPLAY</div>
   <button class="set-btn" id="sSound">SOUND: ON</button>
   <button class="set-btn cyan" id="sCrt">CRT: ON</button>
@@ -1589,6 +1589,7 @@ function tryStart(){
   }
   godApplied=false;godChecked=null;
   if(AI.on)aiSetOn(false);
+  try{tokEject();}catch(e){}
   romSet=set;sndWave=null;AIstop('new ROMs');gameId=set.game||'pacman';gameScoreKeys(gameId);applyGameUI();aiLoadLib();
   try{localStorage.setItem('pacemu-last-game',gameId);}catch(e){}
   try{mach=makeMachine(set);}catch(e){show('<span class="bad">ERROR: '+esc(e.message)+'</span>');return;}
@@ -1803,7 +1804,7 @@ function coinLaunch(standard,from,sweep){
     d.remove();if(!coinLearned){coinLearned=true;try{localStorage.setItem('pacemu-coin-learned','1');}catch(e){}}
     // the game counts the credit half a second after the coin sound has finished (straight away if silent)
     const wait=sndEnd?Math.max(0,sndEnd+500-performance.now()):0;
-    setTimeout(()=>{insertCoin();const door=$('coinDoor');door.classList.add('lit');setTimeout(()=>door.classList.remove('lit'),350);},wait);
+    setTimeout(()=>{insertCoin();tokInsT=performance.now();if(tokOwed>0){tokOwed--;W.held=(W.held||0)+1;wSave();}const door=$('coinDoor');door.classList.add('lit');setTimeout(()=>door.classList.remove('lit'),350);},wait);
     coinFlying--;coinBusySet();
     if(coinQ>0&&!coinFlying)coinNext();                                                  // tapped after the last one had already gone in
     else if(!coinFlying&&!coinQ)setTimeout(()=>{if(!coinFlying&&!coinQ)coinRollIn();},250);})(t0);}
@@ -1829,13 +1830,17 @@ let COIN_SPIN=['data:image/webp;base64,UklGRj4dAABXRUJQVlA4WAoAAAAQAAAAiwAAiwAAQ
 // phone's clock: offline, time stands still at the last server time seen. The wallet is kept in two places
 // (localStorage and the ROM database) and survives "forget saved ROMs".
 const TOK_MAX=3,TOK_EVERY=4*3600e3,PV_MS=120e3;
-let W={tokens:0,next:0,seen:0,pv:{}},srvT=0,srvPerf=0;
+let W={tokens:0,next:0,seen:0,pv:{},held:0},srvT=0,srvPerf=0,tokOwed=0,tokInsT=0;
 const PV={lives1:false,pending:null,on:null,ms:0,lvl:0};
 function tNow(){return srvT?srvT+(performance.now()-srvPerf):W.seen;}
 function wSave(){try{localStorage.setItem('pacemu-wallet',JSON.stringify(W));}catch(e){}idbPut('wallet',JSON.parse(JSON.stringify(W)));}
 function wMerge(a){if(!a)return;for(const g in a.pv||{})W.pv[g]=true;W.seen=Math.max(W.seen,a.seen||0);
   if(a.next||a.tokens){if(!W.next&&!W.tokens){W.tokens=a.tokens||0;W.next=a.next||0;}else{W.tokens=Math.min(W.tokens,a.tokens||0);W.next=Math.max(W.next,a.next||0);}}}
-try{wMerge(JSON.parse(localStorage.getItem('pacemu-wallet')||'null'));}catch(e){}
+try{const a=JSON.parse(localStorage.getItem('pacemu-wallet')||'null');wMerge(a);W.held=a&&a.held||0;}catch(e){}
+// credits bought with tokens but never played (app closed, or another game picked) go back as tokens
+function tokEject(){const n=(W.held||0)+tokOwed;tokOwed=0;PV.pending=null;PV.on=null;PV.lives1=false;
+  if(n>0){W.tokens+=n;W.held=0;if(W.tokens>=TOK_MAX)W.next=0;wSave();}tokBadge();}
+setTimeout(()=>{if(W.held)tokEject();},0);
 idbGet('wallet').then(a=>{wMerge(a);tokTick();});
 async function tokSync(){try{const r=await fetch(location.pathname+'?t='+Math.random().toString(36).slice(2),{method:'HEAD',cache:'no-store'});
   const d=Date.parse(r.headers.get('date')||'');if(d>0){srvT=d;srvPerf=performance.now();W.seen=Math.max(W.seen,d);tokTick();wSave();}}catch(e){}}
@@ -1843,17 +1848,18 @@ tokSync();setInterval(tokSync,10*60e3);document.addEventListener('visibilitychan
 function tokTick(){const now=tNow();let ch=false;
   while(W.next&&W.tokens<TOK_MAX&&now>=W.next){W.tokens++;W.next=W.tokens<TOK_MAX?W.next+TOK_EVERY:0;ch=true;}
   if(now>W.seen&&srvT){W.seen=now;}if(ch)wSave();tokBadge();}
-function pvFree(){return !!(gameId&&!W.pv[gameId]);}
+function pvFree(){return !!(gameId&&!W.pv[gameId]&&!PV.pending&&!PV.on);}
 function tokBadge(){const b=$('tokN');if(!b)return;const free=W.tokens===0&&pvFree();
   b.textContent=free?'FREE':String(W.tokens);b.classList.toggle('free',free);
   document.documentElement.classList.toggle('tok0',W.tokens===0&&!free);}
 // pay for one coin: 'token', 'preview', or false (then the token screen shows)
 function tokPay(canWall){tokTick();if(PV.on||PV.pending)return false;
-  if(W.tokens>0){if(W.tokens===TOK_MAX)W.next=tNow()+TOK_EVERY;W.tokens--;wSave();tokBadge();tokWallClose();return 'token';}
+  if(W.tokens>0){if(W.tokens>=TOK_MAX&&W.tokens-1<TOK_MAX)W.next=tNow()+TOK_EVERY;W.tokens--;tokOwed++;wSave();tokBadge();tokWallClose();return 'token';}
   if(pvFree()&&credits()===0&&!gameRunning()){PV.pending=gameId;PV.lives1=true;tokBadge();return 'preview';}
   if(canWall)tokWall('OUT OF TOKENS');return false;}
 // the preview: starts when the game does; ends at game over, the end of level 1, or after 2 minutes of play
 setInterval(()=>{if(!mach)return;const r=mach.ram;
+  if(W.held&&r[0xE00]>=1&&r[0xE00]<=3&&!coinFrames&&performance.now()-tokInsT>1500){const c=Math.max(0,credits()-(PV.pending?1:0));if(c<W.held){W.held=c;wSave();}}
   if(PV.pending&&!PV.on&&r[0xE00]===3){PV.on=PV.pending;PV.pending=null;PV.ms=0;PV.lvl=r[0xE13];W.pv[PV.on]=true;
     if(!W.next&&!W.tokens)W.next=Math.max(tNow(),W.seen)+TOK_EVERY;wSave();tokBadge();}
   if(!PV.on)return;
@@ -1863,10 +1869,10 @@ function pvEnd(){PV.on=null;PV.pending=null;if(AI.phase==='takeover')tkStop();
   if(mach){mach.reset();try{mach.ram.fill(0);}catch(e){}_reset0();}PV.lives1=false;tokWall('PREVIEW OVER');}
 // THE TOKEN SCREEN is drawn on the arcade screen in the game's own letters (see drawTokenScreen); only the
 // token itself is the full-colour picture. It shows its face and every few seconds turns round once.
-function tokWall(title){tokTick();if(neOpen)return;scr={kind:'token',title,note:0,t0:performance.now()};$('twTok').style.display='block';}
-function tokWallClose(){if(scr&&scr.kind==='token')scr=null;$('twTok').style.display='none';}
-function tokSpinFrame(){const im=$('twTok'),N=COIN_SPIN.length,t=(performance.now()-(scr?scr.t0:0))%5200,SP=1500;
-  const f=t<5200-SP?0:Math.round((t-(5200-SP))/SP*N)%N;const src=f?COIN_SPIN[f]:COIN.front;if(im.dataset.f!==String(f)){im.dataset.f=String(f);im.src=src;}}
+function tokWall(title){tokTick();if(neOpen)return;scr={kind:'token',title,note:0,t0:performance.now()};}
+function tokWallClose(){if(scr&&scr.kind==='token')scr=null;}
+function tokSpinSrc(){const N=COIN_SPIN.length,t=(performance.now()-(scr?scr.t0:0))%5200,SP=1500;
+  const f=t<5200-SP?0:Math.round((t-(5200-SP))/SP*N)%N;return f?COIN_SPIN[f]:COIN.front;}
 function tokHms(ms){const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/3600)+'H '+String(Math.floor(t/60)%60).padStart(2,'0')+'M '+String(t%60).padStart(2,'0')+'S';}
 function tokLines(){tokTick();const L=[[3,scr.title,'red'],[21,'TOKENS  '+W.tokens+'/'+TOK_MAX,'white']];
   if(W.tokens>=TOK_MAX)L.push([23,'TOKENS FULL','cyan']);
@@ -1874,21 +1880,28 @@ function tokLines(){tokTick();const L=[[3,scr.title,'red'],[21,'TOKENS  '+W.toke
   else{L.push([23,'NEXT FREE TOKEN IN','cyan']);L.push([25,W.next?tokHms(W.next-tNow()):'4H 00M 00S','yellow']);}
   L.push([27,'BUY TOKENS','orange'],[29,'1 TOKEN   -   5 DOLLARS','pink'],[31,'3 TOKENS  -  15 DOLLARS','pink']);
   L.push(scr.note&&performance.now()<scr.note?[33,'NOT AVAILABLE','red']:[33,'TAP TO CLOSE','white']);return L;}
-function drawTokenScreen(R){for(const [r,t,c] of tokLines())arcCenter(R,r,t,COL[c]);tokSpinFrame();}
+function drawTokenScreen(R){for(const [r,t,c] of tokLines())arcCenter(R,r,t,COL[c]);}
+// the token is drawn INTO the game picture at the game's own resolution (120 x 120 game pixels), so it gets
+// the same scanlines, glow and curve as everything else on the screen
+const tokImgs={};let tkMix=null;
+function tokComposite(){const src=tokSpinSrc();let im=tokImgs[src];if(!im){im=tokImgs[src]=new Image();im.src=src;}
+  if(!im.complete||!im.naturalWidth)return;if(!tkMix){tkMix=document.createElement('canvas');tkMix.width=224;tkMix.height=288;}
+  const x=tkMix.getContext('2d');x.putImageData(img,0,0);x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(im,52,40,120,120);
+  img.data.set(x.getImageData(0,0,224,288).data);}
 // Jr. Pac-Man's screen memory is laid out differently: the same screen drawn with an arcade-style font
 const JRCOL={white:'#dedede',red:'#ff0000',pink:'#ffb8ff',cyan:'#00ffff',orange:'#ffb852',yellow:'#ffff00'};
 let tkCv=null;
 function drawTokenCanvas(){if(!tkCv){tkCv=document.createElement('canvas');tkCv.width=224;tkCv.height=288;}const x=tkCv.getContext('2d');
   x.fillStyle='#000';x.fillRect(0,0,224,288);x.font="8px 'Press Start 2P'";x.textBaseline='top';x.textAlign='center';
   for(const [r,t,c] of tokLines()){x.fillStyle=JRCOL[c];x.fillText(t,112,r*8);}
-  img.data.set(x.getImageData(0,0,224,288).data);present();tokSpinFrame();}
+  img.data.set(x.getImageData(0,0,224,288).data);tokComposite();present();}
 function tokTap(e){const r=$('game').getBoundingClientRect(),row=Math.floor((e.clientY-r.top)/r.height*36);
   if(row>=28&&row<=32){scr.note=performance.now()+2200;return;}tokWallClose();}
 setInterval(tokTick,5000);
 window.__tok=v=>{if(v!==undefined)PV.ms=v;return {e00:mach?mach.ram[0xE00]:-1,lives:mach?((mach.inp.dsw>>2)&3):-1,W,PV:{on:PV.on,ms:PV.ms},srv:!!srvT};};
 // robot play costs a token too
 function tokRobot(go){if(PV.on||PV.pending){aiBanner('NOT DURING THE PREVIEW');setTimeout(()=>aiBanner(''),2500);return;}
-  tokTick();if(W.tokens>0){if(W.tokens===TOK_MAX)W.next=tNow()+TOK_EVERY;W.tokens--;wSave();tokBadge();go();return;}
+  tokTick();if(W.tokens>0){if(W.tokens>=TOK_MAX&&W.tokens-1<TOK_MAX)W.next=tNow()+TOK_EVERY;W.tokens--;wSave();tokBadge();go();return;}
   $('aiPanel').classList.remove('show');tokWall('OUT OF TOKENS');}
 // USING A TOKEN: it floats up to the middle of the screen, turns a full 360 slowly so both sides show, stops on
 // its face with stars bursting out from behind it, then drops into the coin slot.
@@ -2250,7 +2263,7 @@ addEventListener('resize',()=>{crtPat=null;});
 crtRefresh();
 crtPowerOn();
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=104;
+const APP_VERSION=105;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
@@ -3098,7 +3111,7 @@ function drawArcadeScreen(){
   mach.render();
   if(scr.kind==='entry')invertCell(NE_ROW+3,NE_COL(neCur.i));
   mach.load(keep);
-  const fb=mach.fb;for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x++)out32[ro+x]=fb[(223-x)*288+y];}present();
+  const fb=mach.fb;for(let y=0;y<288;y++){const ro=y*224;for(let x=0;x<224;x++)out32[ro+x]=fb[(223-x)*288+y];}if(scr.kind==='token')tokComposite();present();
   if(scr.kind==='roster'&&scr.until&&performance.now()>scr.until)scr=null;}
 function showRoster(ms){scr={kind:'roster',until:ms?performance.now()+ms:0};}
 function scrTap(e){if(scr&&scr.kind==='token'){tokTap(e);return;}if(scr&&scr.kind==='roster')scr=null;}   // initials are finished by swiping right off the 3rd letter
