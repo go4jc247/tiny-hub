@@ -347,7 +347,7 @@ this phone, so you only do it once.</div>
   <button class="set-btn cyan" id="sAI">AI MODE</button>
   <button class="set-btn cyan" data-go="sys">ROMS &amp; SYSTEM &gt;</button>
   <button class="set-btn cyan" id="sUpd">CHECK FOR UPDATES</button>
-  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 105</div></div>
+  <div class="set-note">GAME PAUSES WHILE THIS IS OPEN<br>VERSION 106</div></div>
   <div class="set-page" data-page="av"><div class="set-title">SOUND &amp; DISPLAY</div>
   <button class="set-btn" id="sSound">SOUND: ON</button>
   <button class="set-btn cyan" id="sCrt">CRT: ON</button>
@@ -1560,14 +1560,20 @@ function expand(name,buf,list,depth){
   const u=new Uint8Array(buf);
   if(/\.zip$/i.test(name)||(u[0]===0x50&&u[1]===0x4B)){
     let fs;try{fs=unzip(buf);}catch(e){list.push({name,error:e.message});return;}
-    for(const f of fs){if(f.data&&depth<3&&/\.zip$/i.test(f.name))expand(f.name,f.data.buffer.slice(f.data.byteOffset,f.data.byteOffset+f.data.length),list,depth+1);else{f.src=name;list.push(f);}}
+    for(const f of fs){if(f.data&&depth<3&&/\.zip$/i.test(f.name)){const ib=f.data.buffer.slice(f.data.byteOffset,f.data.byteOffset+f.data.length);
+        let cp=null;try{cp=coinPackFrom(unzip(ib));}catch(e){}if(cp){foundCoinPack=cp;continue;}expand(f.name,ib,list,depth+1);}
+      else{f.src=name;list.push(f);}}
   }else list.push({name,data:u});
 }
-async function loadFiles(fileList){let roms=0,pk=null;
-  for(const f of fileList){const buf=await f.arrayBuffer();let cp=null;
-    if(/\.zip$/i.test(f.name)){try{cp=coinPackFrom(unzip(buf));}catch(e){}}
-    if(cp){pk=cp;continue;}expand(f.name,buf,pool,0);roms++;}
-  if(pk)await useCoinPack(pk);if(!roms)return;if(await sortCollection())return;tryStart();}
+// a coin pack can come on its own or inside a ROM zip (as a zip in the zip, or a folder): ROMs and coin load together
+let foundCoinPack=null;
+const PACKFILE=/(^|\/)(coin\.json|front\.(webp|png)|back\.(webp|png)|spin\d+\.(webp|png)|preview\.png|readme\.txt)$/i;
+async function loadFiles(fileList){let roms=0;foundCoinPack=null;
+  for(const f of fileList){const buf=await f.arrayBuffer();let cp=null,ents=null;
+    if(/\.zip$/i.test(f.name)){try{ents=unzip(buf);cp=coinPackFrom(ents);}catch(e){}}
+    if(cp){foundCoinPack=cp;if(!ents.some(e=>e.data&&!PACKFILE.test(e.name)))continue;}
+    const before=pool.length;expand(f.name,buf,pool,0);if(pool.slice(before).some(e=>!PACKFILE.test(e.name||'')))roms++;}
+  if(foundCoinPack)await useCoinPack(foundCoinPack);if(!roms)return;if(await sortCollection())return;tryStart();}
 // A collection zip (zips inside a zip): each inner zip that is a game we support is saved as that game,
 // then the picker opens. Only those games' own files are kept.
 async function sortCollection(){
@@ -2263,7 +2269,7 @@ addEventListener('resize',()=>{crtPat=null;});
 crtRefresh();
 crtPowerOn();
 // ---------- device info (for comparing how each installed copy is running) ----------
-const APP_VERSION=105;
+const APP_VERSION=106;
 function measure(css){const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;visibility:hidden;width:1px;'+css;document.body.appendChild(d);const r=d.getBoundingClientRect();d.remove();return r;}
 async function gatherInfo(){
   const L=[];const add=(k,v)=>L.push(k.padEnd(22,' ')+': '+v);const sec=t=>L.push('\n== '+t+' ==');
